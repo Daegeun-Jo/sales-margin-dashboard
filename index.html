@@ -1,0 +1,1279 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매출 총이익 대시보드</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root{
+    --primary:#0066cc; --primary-focus:#0071e3;
+    --ink:#1d1d1f; --ink-80:#333; --ink-48:#7a7a7a;
+    --divider:#f0f0f0; --hairline:#e0e0e0;
+    --canvas:#fff; --parchment:#f5f5f7; --pearl:#fafafc; --black:#000;
+    --loss:#bf4436;
+    --sans:"SF Pro Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --display:"SF Pro Display",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:var(--sans); color:var(--ink); background:var(--parchment);
+    font-size:14px; line-height:1.4; letter-spacing:-0.24px;
+    font-feature-settings:"tnum" 1; -webkit-font-smoothing:antialiased;
+  }
+  .num{font-variant-numeric:tabular-nums}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+  /* global nav */
+  .gnav{
+    position:sticky;top:0;z-index:50;height:44px;background:var(--black);color:#fff;
+    display:flex;align-items:center;gap:14px;padding:0 20px;font-size:12px;letter-spacing:-0.12px;
+  }
+  .gnav .brand{font-weight:600;font-size:14px;letter-spacing:-0.2px}
+  .gnav .sep{color:#555}
+  .gnav .grow{flex:1}
+  .gnav .rng{color:#a1a1a6}
+
+  /* filter bar */
+  .subnav{
+    position:sticky;top:44px;z-index:40;
+    background:rgba(245,245,247,0.82);backdrop-filter:saturate(180%) blur(20px);
+    -webkit-backdrop-filter:saturate(180%) blur(20px);
+    border-bottom:1px solid var(--hairline);
+    display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:10px 24px;
+  }
+  .subnav .title{font-family:var(--display);font-size:19px;font-weight:600;letter-spacing:-0.3px;margin-right:6px}
+  .field{display:flex;align-items:center;gap:6px}
+  .field label{font-size:12px;color:var(--ink-48)}
+  .field input[type=date],.field select{
+    font-family:var(--sans);font-size:13px;color:var(--ink);background:var(--canvas);
+    border:1px solid rgba(0,0,0,.1);border-radius:9999px;padding:6px 13px;height:32px;letter-spacing:-.2px;
+  }
+  .field select{padding-right:30px;appearance:none;-webkit-appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%237a7a7a' stroke-width='1.4' fill='none' stroke-linecap='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 12px center}
+  input:focus,select:focus{outline:2px solid var(--primary-focus);outline-offset:1px}
+  .ms{position:relative}
+  .ms-btn{font-family:var(--sans);font-size:13px;color:var(--ink);background:var(--canvas);
+    border:1px solid rgba(0,0,0,.1);border-radius:9999px;padding:6px 30px 6px 13px;height:32px;cursor:pointer;letter-spacing:-.2px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%237a7a7a' stroke-width='1.4' fill='none' stroke-linecap='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 12px center}
+  .ms-btn:active{transform:scale(.97)}
+  .ms.open .ms-btn{border-color:var(--primary-focus);outline:2px solid var(--primary-focus);outline-offset:1px}
+  .ms-panel{position:absolute;top:38px;left:0;z-index:60;background:var(--canvas);border:1px solid var(--hairline);
+    border-radius:12px;padding:6px;min-width:170px;max-height:280px;overflow:auto;display:none;
+    box-shadow:0 8px 28px rgba(0,0,0,.10)}
+  .ms.open .ms-panel{display:block}
+  .ms-opt{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--ink-80);cursor:pointer;white-space:nowrap}
+  .ms-opt:hover{background:var(--pearl)}
+  .ms-opt input{accent-color:var(--primary);width:15px;height:15px;margin:0}
+  .ms-opt.ms-all{border-bottom:1px solid var(--divider);border-radius:0;margin-bottom:4px;padding-bottom:9px;font-weight:600;color:var(--ink)}
+  .grow{flex:1}
+  .btn{font-family:var(--sans);font-size:13px;border:none;cursor:pointer;border-radius:9999px;
+    padding:7px 16px;letter-spacing:-.2px;transition:transform .12s ease}
+  .btn:active{transform:scale(.95)}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-ghost{background:transparent;color:var(--primary)}
+
+  /* main grid */
+  main{max-width:1320px;margin:0 auto;padding:22px 24px 40px}
+  .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+  .card{background:var(--canvas);border:1px solid var(--hairline);border-radius:18px;padding:20px}
+  .kpi .lab{font-size:13px;color:var(--ink-48);letter-spacing:-.2px}
+  .kpi .val{font-family:var(--display);font-size:32px;font-weight:600;letter-spacing:-0.6px;margin-top:8px}
+  .kpi .sub{font-size:12px;color:var(--ink-48);margin-top:6px}
+  .kpi.accent .val{color:var(--primary)}
+
+  .cols{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px}
+  .cols-prod{grid-template-columns:1.6fr 1fr}
+  .cols-rank{grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  .rank-sub{font-size:12.5px;font-weight:600;color:#1d1d1f;margin-bottom:10px;letter-spacing:-.1px}
+  .rank-sub .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;margin-right:6px}
+  .tag-high{background:#eaf3ff;color:#0066cc}
+  .tag-low{background:#fdeeee;color:#c0392b}
+  .rank-tbl{table-layout:fixed;width:100%}
+  .rank-tbl th:nth-child(1),.rank-tbl td:nth-child(1){width:34px;text-align:left}
+  .rank-tbl th:nth-child(2),.rank-tbl td:nth-child(2){width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rank-tbl th:nth-child(3),.rank-tbl td:nth-child(3){width:64px}
+  .rank-tbl th:nth-child(4),.rank-tbl td:nth-child(4){width:82px}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+  .eyebrow{font-size:12px;font-weight:600;letter-spacing:-.1px;color:var(--ink-48);text-transform:none}
+  .card-head .hint{font-size:12px;color:var(--ink-48)}
+  .seg{display:inline-flex;gap:2px;background:#f0f0f2;border-radius:9px;padding:2px}
+  .seg-btn{border:0;background:transparent;font-family:inherit;font-size:12px;color:var(--ink-48);padding:4px 11px;border-radius:7px;cursor:pointer;letter-spacing:-.1px}
+  .seg-btn.on{background:#fff;color:#0066cc;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .tgl{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+  .tgl input{display:none}
+  .tgl-track{position:relative;width:34px;height:20px;background:#d2d2d7;border-radius:20px;transition:background .18s}
+  .tgl-dot{position:absolute;top:2px;left:2px;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:left .18s}
+  .tgl input:checked + .tgl-track{background:#0066cc}
+  .tgl input:checked + .tgl-track .tgl-dot{left:16px}
+  .tgl-lbl{font-size:12.5px;color:var(--ink-48);letter-spacing:-.1px}
+  .tgl input:checked ~ .tgl-lbl{color:#0066cc;font-weight:600}
+  .chart-box{position:relative;height:320px}
+
+  /* brand list */
+  .brand-list{display:flex;flex-direction:column}
+  .brow{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--divider)}
+  .brow:last-child{border-bottom:none}
+  .brow .nm{font-family:var(--display);font-size:15px;font-weight:600;letter-spacing:-.2px;flex:0 0 84px}
+  .brow .bar{flex:1;height:6px;border-radius:9999px;background:var(--divider);overflow:hidden}
+  .brow .bar>i{display:block;height:100%;background:var(--primary);border-radius:9999px}
+  .brow .mt{flex:0 0 96px;text-align:right}
+  .brow .mt .gp{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+  .brow .mt .pc{font-size:12px;color:var(--primary);font-variant-numeric:tabular-nums}
+  .brow .mt .gp.neg{color:var(--loss)} .brow .mt .pc.neg{color:var(--loss)}
+
+  /* table */
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  thead th{font-size:12px;color:var(--ink-48);font-weight:600;text-align:right;padding:10px 12px;
+    border-bottom:1px solid var(--hairline);letter-spacing:-.1px;cursor:pointer;user-select:none;white-space:nowrap}
+  thead th:first-child{text-align:left}
+  thead th.sorted{color:var(--primary)}
+  thead th.sorted::after{content:" ↓"} thead th.sorted.asc::after{content:" ↑"}
+  tbody td{font-size:13px;text-align:right;padding:9px 12px;border-bottom:1px solid var(--divider)}
+  tbody td:first-child{text-align:left;color:var(--ink-80)}
+  tbody tr:hover{background:var(--pearl)}
+  .pos{color:var(--primary)} .neg{color:var(--loss)}
+  .table-scroll{max-height:340px;overflow:auto}
+  thead th{position:sticky;top:0;background:var(--canvas);z-index:1}
+
+  /* data source (collapsed panel) */
+  details.src{margin-top:16px;background:var(--canvas);border:1px solid var(--hairline);border-radius:18px;padding:16px 20px}
+  details.src summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--primary);list-style:none}
+  details.src summary::-webkit-details-marker{display:none}
+  details.src summary::before{content:"＋ ";font-weight:400}
+  details.src[open] summary::before{content:"－ "}
+  .src-row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:16px}
+  .src-field{flex:1;min-width:240px}
+  .src-field label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+  .src-field .h{font-size:11px;color:var(--ink-48);margin-top:5px;line-height:1.4}
+  .src-field input{width:100%;font-family:var(--sans);font-size:13px;color:var(--ink);
+    background:var(--canvas);border:1px solid rgba(0,0,0,.1);border-radius:9999px;padding:9px 16px;height:38px}
+
+  .banner{background:#fff8f2;border:1px solid #f0d3c2;border-radius:14px;padding:12px 16px;margin-bottom:16px;
+    display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--ink-80);line-height:1.5}
+  .banner .dot{flex:0 0 auto;width:7px;height:7px;border-radius:9999px;background:var(--loss);margin-top:6px}
+  .banner b{color:var(--loss)}
+  .banner code{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#fff;padding:1px 5px;border-radius:5px;border:1px solid var(--hairline)}
+
+  .urows{display:flex;flex-direction:column}
+  .urow{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--divider);font-size:13px}
+  .urow:last-child{border-bottom:none}
+  .urow .b{color:var(--ink-80)} .urow .v{font-variant-numeric:tabular-nums;font-weight:600}
+  .card-head .hint.um-total{color:var(--loss);font-weight:600;font-size:14px}
+  .um-note{font-size:11px;color:var(--ink-48);margin-top:12px;line-height:1.5}
+
+  .ask-bar{display:flex;align-items:center;gap:10px}
+  .ask-ico{color:var(--primary);font-size:16px;flex:0 0 auto}
+  #ask-input{flex:1;font-family:var(--sans);font-size:15px;color:var(--ink);background:var(--canvas);
+    border:1px solid rgba(0,0,0,.1);border-radius:9999px;padding:11px 18px;height:44px;letter-spacing:-.2px}
+  .ask-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{font-family:var(--sans);font-size:12px;color:var(--ink-80);background:var(--pearl);
+    border:1px solid var(--divider);border-radius:9999px;padding:7px 14px;cursor:pointer;transition:transform .12s ease;letter-spacing:-.1px}
+  .chip:active{transform:scale(.95)}
+  .ask-answer{margin-top:18px;padding-top:16px;border-top:1px solid var(--divider)}
+  .ask-answer h4{font-family:var(--display);font-size:16px;font-weight:600;letter-spacing:-.3px;margin-bottom:12px;line-height:1.4}
+  .ask-answer ul{list-style:none;display:flex;flex-direction:column;gap:9px}
+  .ask-answer li{font-size:14px;color:var(--ink-80);line-height:1.55;padding-left:16px;position:relative}
+  .ask-answer li::before{content:"";position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:9999px;background:var(--primary)}
+  .ask-answer .m{color:var(--primary);font-weight:600;font-variant-numeric:tabular-nums}
+  .ask-answer .neg{color:var(--loss);font-weight:600;font-variant-numeric:tabular-nums}
+  .ask-answer .foot{font-size:11px;color:var(--ink-48);margin-top:14px;line-height:1.5}
+
+  footer{max-width:1320px;margin:0 auto;padding:0 24px 32px;font-size:12px;color:var(--ink-48);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;letter-spacing:-.12px}
+
+  @media (max-width:900px){
+    .kpi-row{grid-template-columns:1fr 1fr}
+    .cols{grid-template-columns:1fr}
+  }
+  @media (max-width:560px){
+    .subnav .title{width:100%}
+    main{padding:16px 14px 32px}
+  }
+</style>
+</head>
+<body>
+
+<nav class="gnav">
+  <span class="brand">DEMO Co.</span><span class="sep">·</span><span>매출 총이익</span>
+  <span class="grow"></span>
+  <span class="rng" id="nav-range">—</span>
+</nav>
+
+<div class="subnav">
+  <span class="title">총이익 대시보드</span>
+  <div class="field"><label for="f-from">시작</label><input type="date" id="f-from"></div>
+  <div class="field"><label for="f-to">종료</label><input type="date" id="f-to"></div>
+  <div class="field"><label>브랜드</label>
+    <div class="ms" id="ms-brand"><button class="ms-btn" id="ms-brand-btn" type="button" aria-haspopup="true" aria-expanded="false">전체</button><div class="ms-panel" id="ms-brand-panel"></div></div>
+  </div>
+  <div class="field"><label>채널</label>
+    <div class="ms" id="ms-channel"><button class="ms-btn" id="ms-channel-btn" type="button" aria-haspopup="true" aria-expanded="false">전체</button><div class="ms-panel" id="ms-channel-panel"></div></div>
+  </div>
+  <label class="tgl" id="ex-b2b-wrap"><input type="checkbox" id="ex-b2b"><span class="tgl-track"><span class="tgl-dot"></span></span><span class="tgl-lbl">B2B 계육 제외</span></label>
+  <span class="grow"></span>
+  <button class="btn btn-ghost" id="btn-reset">초기화</button>
+</div>
+
+<main>
+  <div class="banner" id="banner" style="display:none"><span class="dot"></span><div id="banner-txt"></div></div>
+
+  <div class="card ask" id="ask-card">
+    <div class="card-head"><span class="eyebrow">인사이트 질문</span><span class="hint">데이터 기반 · 오프라인 동작</span></div>
+    <div class="ask-bar">
+      <span class="ask-ico">✦</span>
+      <input id="ask-input" placeholder="예: 6월 20일 매출총이익률이 낮은 이유는?">
+      <button class="btn btn-primary" id="ask-btn" style="height:44px;padding:0 22px">질문</button>
+    </div>
+    <div class="ask-chips" id="ask-chips"></div>
+    <div class="ask-answer" id="ask-answer" style="display:none"></div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="card kpi"><div class="lab">총매출</div><div class="val num" id="k-rev">₩0</div><div class="sub" id="k-cnt">0건</div></div>
+    <div class="card kpi"><div class="lab">매출원가</div><div class="val num" id="k-cogs">₩0</div><div class="sub" id="k-costrate">원가율 0%</div></div>
+    <div class="card kpi accent"><div class="lab">총이익</div><div class="val num" id="k-gp">₩0</div><div class="sub" id="k-gpday">일평균 ₩0</div></div>
+    <div class="card kpi accent"><div class="lab">평균 이익률</div><div class="val num" id="k-margin">0%</div><div class="sub" id="k-best">—</div></div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <div class="card-head"><span class="eyebrow">기간별 매출 · 총이익</span>
+        <span class="seg" id="gran-seg">
+          <button class="seg-btn on" data-g="day">일별</button><button class="seg-btn" data-g="week">주별</button><button class="seg-btn" data-g="month">월별</button>
+        </span>
+      </div>
+      <div class="chart-box"><canvas id="chart-daily"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="eyebrow">매출 총이익</span><span class="hint">총이익순</span></div>
+      <div class="brand-list" id="brand-list"></div>
+    </div>
+  </div>
+
+  <div class="cols cols-prod">
+    <div class="card">
+      <div class="card-head"><span class="eyebrow">TOP 10 제품 (중분류)</span><span class="hint">매출액순</span></div>
+      <div class="table-scroll">
+        <table id="prod-table">
+          <thead><tr>
+            <th>중분류</th><th>매출액</th><th>매출총이익</th><th>총이익률</th><th>매출비중</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="eyebrow">매출 비중</span><span class="hint">TOP10 + 기타</span></div>
+      <div class="chart-box"><canvas id="chart-prod"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><span class="eyebrow">이익률 상·하위 TOP 10</span>
+      <span class="seg" id="rank-seg">
+        <button class="seg-btn on" data-d="customer">거래처</button><button class="seg-btn" data-d="name">중분류</button>
+      </span>
+    </div>
+    <div class="cols cols-rank" style="margin-bottom:0">
+      <div>
+        <div class="rank-sub"><span class="tag tag-high">상위</span> 이익률 높은 순 10</div>
+        <div class="table-scroll">
+          <table id="rank-high" class="rank-tbl"><thead><tr><th>#</th><th id="rank-dim-h">거래처</th><th>이익률</th><th>매출액</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+      <div>
+        <div class="rank-sub"><span class="tag tag-low">하위</span> 이익률 낮은 순 10</div>
+        <div class="table-scroll">
+          <table id="rank-low" class="rank-tbl"><thead><tr><th>#</th><th id="rank-dim-l">거래처</th><th>이익률</th><th>매출액</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+    <p class="um-note" style="margin-top:12px">매출액이 아주 작은 항목은 이익률이 튈 수 있어, 매출 비중이 극히 낮은 항목은 제외했습니다.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><span class="eyebrow">일별 상세</span><span class="hint">헤더 클릭 정렬</span></div>
+    <div class="table-scroll">
+      <table id="daily-table">
+        <thead><tr>
+          <th data-k="date">날짜</th><th data-k="rev">매출액</th><th data-k="cogs">매출원가</th>
+          <th data-k="gp">총이익</th><th data-k="margin">이익률</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card unmapped" id="unmapped-card" style="display:none">
+    <div class="card-head"><span class="eyebrow">원가 누락 매출</span><span class="hint um-total num" id="um-total">₩0</span></div>
+    <div class="urows" id="um-list"></div>
+    <p class="um-note">ERP 상 원가 데이터가 없어 원가가 누락된 매출입니다.</p>
+  </div>
+</main>
+
+<footer>
+  <span>포트폴리오 샘플 — 데이터 전부 가상, 실제 기업과 무관</span>
+  <span id="foot-src">데이터: 샘플</span>
+</footer>
+
+<script>
+const KRW = n => '₩' + Math.round(n).toLocaleString('ko-KR');
+const compact = n => { const a=Math.abs(n);
+  if(a>=1e8) return (n/1e8).toFixed(a>=1e9?0:1).replace(/\.0$/,'')+'억';
+  if(a>=1e4) return Math.round(n/1e4).toLocaleString('ko-KR')+'만';
+  return Math.round(n).toLocaleString('ko-KR'); };
+const KRWc = n => '₩'+compact(n);
+const pct = n => (n*100).toFixed(1)+'%';
+
+function makeSample(){
+  let seed=42; const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+  const brands=['그린프로틴','데일리핏','퓨어쉐이크','웰니스랩','스낵온','마켓프레시'];
+  const channels=['코스트코','자사몰','오픈마켓','홈쇼핑'];
+  const skus=[],cost={};
+  brands.forEach((b,bi)=>{for(let i=1;i<=3;i++){
+    const sku=`SK${bi+1}${i}${100+Math.floor(rnd()*900)}`;
+    const price=2000+Math.floor(rnd()*26000);
+    const mr=0.28+rnd()*0.34; const unitCost=Math.round(price*(1-mr));
+    skus.push({sku,brand:b,name:`${b} 제품${i}`,price,unitCost});
+    cost[sku]={name:`${b} 제품${i}`,brand:b,unitCost};
+  }});
+  delete cost[skus[4].sku]; delete cost[skus[13].sku]; // 미매핑 유도
+  const sales=[]; const today=new Date(); today.setHours(0,0,0,0);
+  for(let d=29;d>=0;d--){
+    const dt=new Date(today); dt.setDate(dt.getDate()-d);
+    const ds=dt.toISOString().slice(0,10);
+    const wb=(dt.getDay()===0||dt.getDay()===6)?1.25:1;
+    skus.forEach(s=>{
+      const daily=Math.floor((10+rnd()*90)*wb); const nCh=1+Math.floor(rnd()*2);
+      for(let c=0;c<nCh;c++){
+        const ch=channels[Math.floor(rnd()*channels.length)];
+        const qty=Math.max(1,Math.floor(daily/nCh*(0.6+rnd()*0.8)));
+        sales.push({date:ds,sku:s.sku,name:s.name,brand:s.brand,channel:ch,qty,revenue:qty*s.price});
+      }
+    });
+  }
+  return {sales,cost};
+}
+
+let SALES=[],COST={},SOURCE='샘플',sortKey='date',sortAsc=false,chart=null,prodChart=null;
+let JOINED=[], UNMAPPED=[];              // 조인 결과 캐시 — 데이터 로드 시 1회만 계산
+let PREJOINED=false;                     // 이미 조인된 단일 시트 모드
+let FILTER={brand:new Set(), channel:new Set(), exB2B:false};  // 빈 Set = 전체
+function rebuild(){
+  if(PREJOINED){ JOINED=SALES; UNMAPPED=SALES.filter(r=>!r.mapped); }
+  else { const r=join(SALES,COST); JOINED=r.joined; UNMAPPED=r.unmapped; }
+}
+
+function join(rows,cost){
+  const unmapped=new Set();
+  const joined=rows.map(r=>{
+    if(r.gp!=null){ return {...r, cogs:(r.cogs!=null?r.cogs:(r.revenue-r.gp)), mapped:true}; } // 이미 조인된(총이익 보유) 행
+    const c=cost[r.sku];
+    if(!c){unmapped.add(r.sku);return{...r,cogs:null,gp:null,mapped:false};}
+    const cogs=r.qty*c.unitCost;
+    return{...r,brand:r.brand||c.brand,name:r.name||c.name,cogs,gp:r.revenue-cogs,mapped:true};
+  });
+  return{joined,unmapped:[...unmapped]};
+}
+function applyFilters(rows){
+  const from=v('f-from'),to=v('f-to'); const bs=FILTER.brand, cs=FILTER.channel;
+  const exB2B=FILTER.exB2B;
+  return rows.filter(r=>{
+    if(from&&r.date<from)return false; if(to&&r.date>to)return false;
+    if(bs.size && !bs.has(r.brand))return false;
+    if(cs.size && !cs.has(r.channel))return false;
+    if(exB2B && isB2B(r))return false;
+    return true;});
+}
+function isB2B(r){ return /b2b/i.test(String(r.name||'')) || /b2b/i.test(String(r.sku||'')); }
+const v=id=>document.getElementById(id).value;
+
+function fillFilters(rows){
+  const brands=[...new Set(rows.map(r=>r.brand).filter(Boolean))].sort();
+  const chans=[...new Set(rows.map(r=>r.channel).filter(Boolean))].sort();
+  FILTER.brand.clear(); FILTER.channel.clear();
+  buildMS('brand', brands); buildMS('channel', chans);
+  const dates=rows.map(r=>r.date).sort();
+  const last=dates[dates.length-1];
+  // 기본 조회기간 = 최근 한 달 (데이터 마지막일 기준 한 달 전 ~ 마지막일)
+  let from=dates[0];
+  const d=new Date(last);
+  if(!isNaN(d)){ const p=new Date(d); p.setMonth(p.getMonth()-1); const s=p.toISOString().slice(0,10); if(s>dates[0]) from=s; }
+  document.getElementById('f-from').value=from;
+  document.getElementById('f-to').value=last;
+}
+function buildMS(key, values){
+  const panel=document.getElementById(`ms-${key}-panel`);
+  panel.innerHTML = `<label class="ms-opt ms-all"><input type="checkbox" data-all="1" checked> 전체</label>`
+    + values.map(val=>`<label class="ms-opt"><input type="checkbox" value="${val}"> ${val}</label>`).join('');
+  panel.querySelectorAll('input').forEach(inp=>inp.addEventListener('change',e=>onMSChange(key,e)));
+  updateMSLabel(key);
+}
+function onMSChange(key,e){
+  const panel=document.getElementById(`ms-${key}-panel`);
+  const allBox=panel.querySelector('[data-all]');
+  const valBoxes=[...panel.querySelectorAll('input:not([data-all])')];
+  if(e.target.dataset.all){
+    if(e.target.checked){ valBoxes.forEach(b=>b.checked=false); FILTER[key].clear(); }
+    else { e.target.checked=true; }  // '전체'는 직접 해제 불가 — 항목을 고르면 자동 해제됨
+  } else {
+    const checked=valBoxes.filter(b=>b.checked).map(b=>b.value);
+    FILTER[key]=new Set(checked);
+    allBox.checked = checked.length===0;
+  }
+  updateMSLabel(key); render();
+}
+function updateMSLabel(key){
+  const set=FILTER[key]; const btn=document.getElementById(`ms-${key}-btn`);
+  btn.textContent = set.size===0 ? '전체' : (set.size===1 ? [...set][0] : `${set.size}개 선택`);
+}
+
+function render(){
+  const joined=JOINED, unmapped=UNMAPPED;
+  const rows=applyFilters(joined); const mapped=rows.filter(r=>r.mapped);
+  const totRev=rows.reduce((s,r)=>s+r.revenue,0);
+  const totCogs=mapped.reduce((s,r)=>s+r.cogs,0);
+  const totGp=mapped.reduce((s,r)=>s+r.gp,0);
+  const mRev=mapped.reduce((s,r)=>s+r.revenue,0);
+  const margin=mRev?totGp/mRev:0;
+
+  // daily agg
+  const byDay={};
+  mapped.forEach(r=>{(byDay[r.date]||={date:r.date,rev:0,cogs:0,gp:0});
+    byDay[r.date].rev+=r.revenue;byDay[r.date].cogs+=r.cogs;byDay[r.date].gp+=r.gp;});
+  const days=Object.values(byDay).sort((a,b)=>a.date<b.date?-1:1);
+  days.forEach(d=>d.margin=d.rev?d.gp/d.rev:0);
+
+  // brand agg
+  const byB={};
+  mapped.forEach(r=>{(byB[r.brand]||={brand:r.brand,rev:0,gp:0});byB[r.brand].rev+=r.revenue;byB[r.brand].gp+=r.gp;});
+  const bs=Object.values(byB).map(b=>({...b,margin:b.rev?b.gp/b.rev:0})).sort((a,b)=>b.gp-a.gp);
+
+  set('k-rev',KRWc(totRev)); set('k-cnt',rows.length.toLocaleString('ko-KR')+'건');
+  set('k-cogs',KRWc(totCogs)); set('k-costrate','원가율 '+pct(mRev?totCogs/mRev:0));
+  set('k-gp',KRWc(totGp)); set('k-gpday','일평균 '+KRWc(days.length?totGp/days.length:0));
+  set('k-margin',pct(margin)); set('k-best', bs.length?`최고 ${bs[0].brand} ${pct(bs[0].margin)}`:'—');
+  set('nav-range',`${v('f-from')} — ${v('f-to')} · ${SOURCE}`);
+  set('foot-src','데이터: '+SOURCE);
+
+  // product (중분류) agg — TOP10 by 매출액, 나머지는 기타(도넛용)
+  const byP={};
+  mapped.forEach(r=>{const k=r.name||r.sku||'(미지정)';(byP[k]||={name:k,rev:0,gp:0});byP[k].rev+=r.revenue;byP[k].gp+=r.gp;});
+  const allP=Object.values(byP).map(p=>({...p,margin:p.rev?p.gp/p.rev:0,share:totRev?p.rev/totRev:0})).sort((a,b)=>b.rev-a.rev);
+  const ps=allP.slice(0,10);
+
+  // 기간 집계(토글: 일/주/월)
+  const gran=window.CHART_GRAN||'day';
+  const bucketKey=r=> gran==='month' ? r.date.slice(0,7) : gran==='week' ? weekKey(r.date) : r.date;
+  const byB2={}; mapped.forEach(r=>{const k=bucketKey(r);(byB2[k]||={date:k,rev:0,cogs:0,gp:0});byB2[k].rev+=r.revenue;byB2[k].cogs+=r.cogs;byB2[k].gp+=r.gp;});
+  const buckets=Object.values(byB2).sort((a,b)=>a.date<b.date?-1:1); buckets.forEach(d=>d.margin=d.rev?d.gp/d.rev:0);
+
+  // 이익률 상/하위 랭킹 데이터 (거래처/중분류) — 매출 비중 하한 필터
+  const rankDim=window.RANK_DIM||'customer';
+  const kf=r=> (rankDim==='customer'? (r.customer||'(미지정)') : (r.name||r.sku||'(미지정)'));
+  const byR={}; mapped.forEach(r=>{const k=kf(r);(byR[k]||={key:k,rev:0,gp:0});byR[k].rev+=r.revenue;byR[k].gp+=r.gp;});
+  const minRev=totRev*0.001; // 매출 비중 0.1% 미만 제외(이익률 튐 방지)
+  const rk=Object.values(byR).filter(x=>x.rev>=minRev).map(x=>({...x,margin:x.rev?x.gp/x.rev:0}));
+
+  renderChart(buckets, gran); renderBrands(bs); renderProducts(ps); renderProdDonut(allP, totRev); renderRank(rk, rankDim); renderTable(days); renderUnmapped(rows.filter(r=>!r.mapped));
+}
+const set=(id,t)=>document.getElementById(id).textContent=t;
+
+function weekKey(d){ // ISO-ish week label: 그 주 월요일 날짜
+  const dt=new Date(d+'T00:00:00Z'); const day=(dt.getUTCDay()+6)%7; dt.setUTCDate(dt.getUTCDate()-day);
+  return dt.toISOString().slice(0,10);
+}
+function renderChart(rowsB, gran){
+  gran=gran||'day';
+  const labels=rowsB.map(d=> gran==='month'? d.date.slice(0,7) : gran==='week'? (d.date.slice(5)+'~') : d.date.slice(5));
+  const data={labels,datasets:[
+    {type:'bar',label:'매출액',data:rowsB.map(d=>d.rev),backgroundColor:'#d2d2d7',borderRadius:3,yAxisID:'y',order:3},
+    {type:'bar',label:'총이익',data:rowsB.map(d=>d.gp),backgroundColor:'#0066cc',borderRadius:3,yAxisID:'y',order:2},
+    {type:'line',label:'이익률',data:rowsB.map(d=>d.margin*100),borderColor:'#0071e3',borderWidth:1.5,
+     pointRadius:0,tension:.35,yAxisID:'y1',order:1,borderDash:[4,3]}
+  ]};
+  const opts={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:true,position:'bottom',labels:{boxWidth:10,boxHeight:10,font:{family:'system-ui',size:11},color:'#7a7a7a',usePointStyle:true,pointStyle:'rectRounded'}},
+      tooltip:{backgroundColor:'#1d1d1f',padding:10,cornerRadius:10,
+        callbacks:{label:c=>c.datasetIndex===2?` 이익률 ${c.parsed.y.toFixed(1)}%`:` ${c.dataset.label} ${KRW(c.parsed.y)}`}}},
+    scales:{
+      x:{grid:{display:false},ticks:{color:'#a1a1a6',font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:10}},
+      y:{grid:{color:'#f0f0f0'},border:{display:false},ticks:{color:'#a1a1a6',font:{size:10},callback:v=>compact(v)}},
+      y1:{position:'right',min:0,max:100,grid:{display:false},border:{display:false},ticks:{color:'#0071e3',font:{size:10},callback:v=>v+'%'}}
+    }};
+  if(chart){chart.data=data;chart.options=opts;chart.update();}
+  else chart=new Chart(document.getElementById('chart-daily'),{data,options:opts});
+}
+
+function renderBrands(bs){
+  const max=Math.max(...bs.map(b=>b.gp),0.001);
+  document.getElementById('brand-list').innerHTML = bs.map(b=>`
+    <div class="brow">
+      <span class="nm">${b.brand}</span>
+      <span class="bar"><i style="width:${Math.max(4,(b.gp/max)*100)}%"></i></span>
+      <span class="mt"><div class="gp num ${b.gp<0?'neg':''}">${KRWc(b.gp)}</div><div class="pc num ${b.gp<0?'neg':''}">${pct(b.margin)}</div></span>
+    </div>`).join('') || '<p style="color:var(--ink-48);font-size:13px">데이터 없음</p>';
+}
+
+function renderRank(rk, dim){
+  const dimLabel = dim==='customer'?'거래처':'중분류';
+  const hh=document.getElementById('rank-dim-h'); if(hh) hh.textContent=dimLabel;
+  const hl=document.getElementById('rank-dim-l'); if(hl) hl.textContent=dimLabel;
+  const rowHtml=(x,i)=>`<tr><td class="num" style="color:var(--ink-48)">${String(i+1).padStart(2,'0')}</td><td>${x.key}</td><td class="num ${x.margin<0?'neg':'pos'}">${pct(x.margin)}</td><td class="num">${KRWc(x.rev)}</td></tr>`;
+  const empty='<tr><td colspan="4" style="text-align:center;color:var(--ink-48);padding:20px">데이터 없음</td></tr>';
+  const high=[...rk].sort((a,b)=>b.margin-a.margin).slice(0,10);
+  const low=[...rk].sort((a,b)=>a.margin-b.margin).slice(0,10);
+  document.querySelector('#rank-high tbody').innerHTML = high.map(rowHtml).join('')||empty;
+  document.querySelector('#rank-low tbody').innerHTML = low.map(rowHtml).join('')||empty;
+}
+function renderProdDonut(allP, totRev){
+  const cv=document.getElementById('chart-prod'); if(!cv) return;
+  const top=allP.slice(0,10);
+  const restRev=allP.slice(10).reduce((s,p)=>s+p.rev,0);
+  const labels=top.map(p=>p.name).concat(restRev>0?['기타']:[]);
+  const vals=top.map(p=>p.rev).concat(restRev>0?[restRev]:[]);
+  const palette=['#0066cc','#3a8dde','#5aa7e6','#79b8ec','#98c9f1','#f5a623','#f7b955','#7ac142','#9b59b6','#e0619a','#c7c7cc'];
+  const colors=labels.map((_,i)=> labels[i]==='기타' ? '#d2d2d7' : palette[i%palette.length]);
+  const data={labels,datasets:[{data:vals,backgroundColor:colors,borderColor:'#fff',borderWidth:1.5,hoverOffset:4}]};
+  const opts={responsive:true,maintainAspectRatio:false,cutout:'62%',
+    plugins:{legend:{position:'right',labels:{boxWidth:9,boxHeight:9,font:{family:'system-ui',size:10.5},color:'#7a7a7a',usePointStyle:true,pointStyle:'rectRounded',padding:7}},
+      tooltip:{backgroundColor:'#1d1d1f',padding:10,cornerRadius:10,
+        callbacks:{label:c=>{const t=totRev||vals.reduce((s,v)=>s+v,0)||1; return ` ${c.label} ${KRW(c.parsed)} (${(c.parsed/t*100).toFixed(1)}%)`;}}}}};
+  if(prodChart){prodChart.data=data;prodChart.options=opts;prodChart.update();}
+  else prodChart=new Chart(cv,{type:'doughnut',data,options:opts});
+}
+function renderProducts(ps){
+  document.querySelector('#prod-table tbody').innerHTML = ps.map(p=>`
+    <tr><td>${p.name}</td><td class="num">${KRW(p.rev)}</td>
+    <td class="num ${p.gp<0?'neg':'pos'}">${KRW(p.gp)}</td>
+    <td class="num">${pct(p.margin)}</td><td class="num">${pct(p.share)}</td></tr>`).join('')
+    || '<tr><td colspan="5" style="text-align:center;color:var(--ink-48);padding:20px">데이터 없음</td></tr>';
+}
+function renderTable(days){
+  const rows=[...days].sort((a,b)=>{let av=a[sortKey],bv=b[sortKey];
+    if(sortKey==='date'){av=a.date;bv=b.date;} return (av<bv?-1:av>bv?1:0)*(sortAsc?1:-1);});
+  document.querySelector('#daily-table tbody').innerHTML = rows.map(d=>`
+    <tr><td>${d.date}</td><td class="num">${KRW(d.rev)}</td><td class="num">${KRW(d.cogs)}</td>
+    <td class="num ${d.gp<0?'neg':'pos'}">${KRW(d.gp)}</td><td class="num">${pct(d.margin)}</td></tr>`).join('')
+    || '<tr><td colspan="5" style="text-align:center;color:var(--ink-48);padding:20px">데이터 없음</td></tr>';
+  document.querySelectorAll('#daily-table thead th').forEach(th=>{
+    th.classList.toggle('sorted',th.dataset.k===sortKey);
+    th.classList.toggle('asc',th.dataset.k===sortKey&&sortAsc);});
+}
+
+function renderUnmapped(orph){
+  const card=document.getElementById('unmapped-card');
+  if(!orph.length){card.style.display='none';return;}
+  const by={};
+  orph.forEach(r=>{const b=r.brand||'(브랜드 미상)'; by[b]=(by[b]||0)+r.revenue;});
+  const arr=Object.entries(by).sort((a,b)=>b[1]-a[1]);
+  const tot=arr.reduce((s,[,v])=>s+v,0);
+  document.getElementById('um-total').textContent=KRW(tot);
+  document.getElementById('um-list').innerHTML=arr.map(([b,val])=>
+    `<div class="urow"><span class="b">${b}</span><span class="v num">${KRW(val)}</span></div>`).join('');
+  card.style.display='block';
+}
+
+/* CSV */
+const pick=(row,keys)=>{for(const k of keys){if(row[k]!=null&&row[k]!=='')return row[k];}return undefined;};
+const num=v=>v==null?0:(parseFloat(String(v).replace(/[^0-9.\-]/g,''))||0);
+function fetchCsv(url){return new Promise((res,rej)=>Papa.parse(url,{download:true,header:true,skipEmptyLines:true,complete:r=>res(r.data),error:rej}));}
+function toCsvUrl(u){
+  const m=u.match(/\/spreadsheets\/d\/([a-zA-Z0-9\-_]+)/);
+  if(!m) return u;                                   // 이미 CSV 링크면 그대로
+  if(/output=csv|tqx=out:csv|format=csv/.test(u)) return u;
+  const id=m[1]; const g=u.match(/[#&?]gid=(\d+)/); const gid=g?g[1]:'0';
+  return `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`;
+}
+function csvCandidates(u){
+  const m=u.match(/\/spreadsheets\/d\/([a-zA-Z0-9\-_]+)/);
+  if(!m || /output=csv|tqx=out:csv|format=csv/.test(u)) return [u];
+  const id=m[1]; const g=u.match(/[#&?]gid=(\d+)/); const gid=g?g[1]:'0';
+  return [
+    `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`,
+    `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`
+  ];
+}
+function fetchCsvAny(cands){
+  return new Promise((res,rej)=>{
+    let i=0; const tryNext=()=>{ if(i>=cands.length) return rej(new Error('all endpoints failed'));
+      fetchCsv(cands[i++]).then(rows=>{ (rows&&rows.length)?res(rows):tryNext(); }).catch(tryNext); };
+    tryNext();
+  });
+}
+// --- gviz: 공개 구글 시트를 브라우저에서 직접 읽기 ---
+function sheetIdGid(u){
+  const m=u.match(/\/spreadsheets\/d\/([a-zA-Z0-9\-_]+)/); if(!m) return null;
+  const g=u.match(/[#&?]gid=(\d+)/); return {id:m[1], gid:g?g[1]:'0'};
+}
+function gvizObjToRows(obj){
+  if(!obj||!obj.table||!obj.table.cols) throw new Error('gviz shape');
+  const cols=obj.table.cols.map((c,i)=>String(c.label||c.id||('c'+i)).trim());
+  return (obj.table.rows||[]).map(r=>{ const o={}; (r.c||[]).forEach((cell,i)=>{ o[cols[i]]= cell==null?'':(cell.f!=null?cell.f:(cell.v==null?'':cell.v)); }); return o; });
+}
+// JSONP: <script> 로 불러오므로 CORS 규칙을 우회 → fetch가 막혀도 대개 뚫림
+function fetchGvizJsonp(id,gid){
+  return new Promise((res,rej)=>{
+    const cb='__gviz_'+Date.now()+'_'+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script'); let done=false;
+    const cleanup=()=>{ try{delete window[cb];}catch(_){window[cb]=undefined;} if(s.parentNode)s.parentNode.removeChild(s); };
+    window[cb]=obj=>{ done=true; try{res(gvizObjToRows(obj));}catch(e){rej(e);} cleanup(); };
+    s.onerror=()=>{ if(!done){ cleanup(); rej(new Error('jsonp load error')); } };
+    s.src=`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:json;responseHandler=${cb}&headers=1&gid=${gid}`;
+    document.head.appendChild(s);
+    setTimeout(()=>{ if(!done){ cleanup(); rej(new Error('jsonp timeout')); } }, 15000);
+  });
+}
+function parseGviz(text){
+  const s=text.indexOf('{'), e=text.lastIndexOf('}');
+  if(s<0||e<0) throw new Error('gviz parse');
+  return gvizObjToRows(JSON.parse(text.slice(s,e+1)));
+}
+function fetchGvizJson(url){
+  return fetch(url,{credentials:'omit'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }).then(parseGviz);
+}
+function toRowObjects(data){
+  if(Array.isArray(data)) return data;                          // [{...},{...}]
+  if(data && Array.isArray(data.cols) && Array.isArray(data.rows)){ // 압축형 {cols,rows:[[..]]}
+    const c=data.cols.map(k=>String(k).trim());
+    return data.rows.map(r=>{ const o={}; for(let i=0;i<c.length;i++) o[c[i]]=r[i]; return o; });
+  }
+  return (data && (data.rows||data.data||data.values)) || [];
+}
+function fetchJsonRows(url){
+  return fetch(url,{redirect:'follow'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(toRowObjects);
+}
+// Apps Script 웹앱을 <script> 태그로 호출 → CORS 검사 자체를 받지 않음 (file://·회사망에서도 됨)
+function fetchAppsJsonp(execUrl){
+  return new Promise((res,rej)=>{
+    const cb='__apps_'+Date.now()+'_'+Math.floor(Math.random()*1e6);
+    const s=document.createElement('script'); let done=false;
+    const cleanup=()=>{ try{delete window[cb];}catch(_){window[cb]=undefined;} if(s.parentNode)s.parentNode.removeChild(s); };
+    window[cb]=data=>{ done=true; try{ res(toRowObjects(data)); }catch(e){rej(e);} cleanup(); };
+    s.onerror=()=>{ if(!done){ cleanup(); rej(new Error('apps jsonp load error')); } };
+    const sep=execUrl.indexOf('?')>=0?'&':'?';
+    s.src=execUrl+sep+'callback='+cb;
+    document.head.appendChild(s);
+    setTimeout(()=>{ if(!done){ cleanup(); rej(new Error('apps jsonp timeout')); } }, 30000);
+  });
+}
+function loadAttempts(raw){
+  if(/script\.google\.com/.test(raw)) return [ ()=>fetchAppsJsonp(raw), ()=>fetchJsonRows(raw) ]; // JSONP 우선, 실패 시 fetch
+  // 이미 게시(CSV) 링크면 그대로 사용 — /d/e/…/pub 은 아래 gviz 조립 대상이 아님
+  if(/\/pub\b|output=csv|tqx=out:csv|format=csv/.test(raw)) return [ ()=>fetchCsv(raw) ];
+  const sg=sheetIdGid(raw);
+  if(!sg) return [ ()=>fetchCsv(raw) ];
+  const {id,gid}=sg;                                  // 편집 링크 → JSONP → fetch JSON → CSV export → gviz CSV
+  return [
+    ()=>fetchGvizJsonp(id,gid),
+    ()=>fetchGvizJson(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:json&headers=1&gid=${gid}`),
+    ()=>fetchCsv(`https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`),
+    ()=>fetchCsv(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`)
+  ];
+}
+function runAttempts(list){
+  return list.reduce((p,fn)=> p.catch(()=> fn().then(rows=>{ if(!rows||!rows.length) throw new Error('empty'); return rows; })),
+    Promise.reject(new Error('start')));
+}
+function normDate(s){ s=String(s||'').trim();
+  // Apps Script가 날짜를 ISO(…THH:MM…Z)로 주면 타임존 때문에 하루 밀릴 수 있음 → +12h로 보정 후 날짜만 사용
+  const iso=s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if(iso){ const d=new Date(Date.UTC(+iso[1],+iso[2]-1,+iso[3],+iso[4],+iso[5])); d.setUTCHours(d.getUTCHours()+12); return d.toISOString().slice(0,10); }
+  const m=s.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m ? `${m[1]}-${pad(m[2])}-${pad(m[3])}` : s.slice(0,10); }
+const SHEET_URL=''; // 포트폴리오용 — 실제 구글시트 연결 제거, 샘플 데이터만 사용
+function ingestRows(rows, opts){
+  opts=opts||{};
+  if(!rows||!rows.length){showBanner('<b>데이터가 비어 있습니다.</b> 파일/시트를 확인해 주세요.');return false;}
+  const sales=rows.map(row0=>{
+    const row={}; Object.keys(row0).forEach(k=>row[String(k).trim()]=row0[k]);  // 헤더 앞뒤 공백 방어
+    const revenue=num(pick(row,['합계 : 금액','합계:금액','합계 금액','매출액','매출','판매액','순매출','금액','revenue','amount','sales']));
+    const gpv=pick(row,['매출총이익','매출 총이익','총이익','매출이익','매출총이익금액','grossprofit','gross_profit','gp','GP']);
+    const cost=pick(row,['매출원가','원가 합','원가합','원가 합계','원가합계','cogs','cost','원가']);  // 총원가 우선, 없으면 '원가'
+    const gp = (gpv!=null&&gpv!=='') ? num(gpv) : ((cost!=null&&cost!=='') ? revenue-num(cost) : null);
+    return {
+      date:normDate(pick(row,['출고일','출길일','날짜','일자','매출일','거래일자','판매일','date'])),
+      sku:String(pick(row,['품목코드','제품코드','상품코드','SKU','sku','코드'])||'').trim(),
+      name:pick(row,['중분류','제품명','품목명','상품명','name'])||'',   // 상품은 중분류 단위로 집계
+      customer:pick(row,['erp 거래처명','거래처명','거래처','customer'])||'',
+      brand:pick(row,['브랜드','브랜드명','brand'])||'',
+      channel:pick(row,['채널구분','채널','채널명','판매채널','channel'])||'',
+      qty:num(pick(row,['합계 : 수량','합계:수량','판매수량','수량','qty','quantity'])),
+      revenue, gp
+    };
+  }).filter(r=>r.date && (r.revenue||r.gp!=null));
+  const cols=Object.keys(rows[0]||{}).map(k=>String(k).trim());
+  if(!sales.length){showBanner('<b>데이터를 읽지 못했습니다.</b> 날짜·매출액 컬럼명을 확인해 주세요.<br><span style="color:var(--ink-48)">받아온 컬럼: '+cols.join(', ')+'</span>');return false;}
+  if(sales.every(r=>r.gp==null)){showBanner('<b>매출총이익(또는 매출원가) 컬럼을 찾지 못했습니다.</b><br><span style="color:var(--ink-48)">받아온 컬럼: '+cols.join(', ')+'</span>');return false;}
+  SALES=sales;COST={};SOURCE=opts.source||'구글 시트';rebuild();fillFilters(SALES);render();initChips();
+  showOk(`<b>${sales.length.toLocaleString('ko-KR')}행</b> 로드 완료 (${SOURCE}) · 인식된 컬럼: ${cols.slice(0,10).join(', ')}${cols.length>10?' …':''}`);
+  return true;
+}
+function loadFromSheet(urlArg, opts){
+  opts=opts||{};
+  const inp=document.getElementById('url-sheet');
+  const raw=String(urlArg!=null?urlArg:(inp?inp.value:'')).trim();
+  if(!raw){showBanner('시트 링크가 설정되지 않았습니다.');return;}
+  runAttempts(loadAttempts(raw)).then(rows=>{ ingestRows(rows, {source:'구글 시트'}); })
+  .catch(e=>{
+    showBanner('<b>시트 자동 연결 실패.</b> 이 파일을 <b>다운로드해 브라우저 탭에서 직접</b> 열어야 합니다 — '
+      +'미리보기 창은 외부 접근이 차단됩니다.<br>'
+      +'그래도 실패하면 시트 공유가 <b>“링크가 있는 모든 사용자 · 뷰어”</b>인지 확인하고 새로고침해 주세요.'
+      +'<br><span style="color:var(--ink-48)">오류: <code>'+(e&&e.message?String(e.message):'네트워크/CORS 차단')+'</code></span>');
+    console.error('load error:', e);
+  });
+}
+function showBanner(html){const b=document.getElementById('banner');b.style.display='flex';b.style.background='';b.style.borderColor='';const d=b.querySelector('.dot');if(d)d.style.background='';document.getElementById('banner-txt').innerHTML=html;}
+function showOk(html){const b=document.getElementById('banner');b.style.display='flex';b.style.background='#f1f8f1';b.style.borderColor='#cfe6cf';const d=b.querySelector('.dot');if(d)d.style.background='#2e7d32';document.getElementById('banner-txt').innerHTML=html;}
+
+/* events */
+['f-from','f-to'].forEach(id=>document.getElementById(id).addEventListener('change',render));
+document.getElementById('btn-reset').addEventListener('click',()=>{ FILTER.exB2B=false; const cb=document.getElementById('ex-b2b'); if(cb)cb.checked=false; fillFilters(SALES); render(); });
+document.getElementById('ex-b2b').addEventListener('change',e=>{ FILTER.exB2B=e.target.checked; render(); });
+document.getElementById('gran-seg').addEventListener('click',e=>{ const b=e.target.closest('.seg-btn'); if(!b)return;
+  window.CHART_GRAN=b.dataset.g;
+  [...document.querySelectorAll('#gran-seg .seg-btn')].forEach(x=>x.classList.toggle('on',x===b)); render(); });
+document.getElementById('rank-seg').addEventListener('click',e=>{ const b=e.target.closest('.seg-btn'); if(!b)return;
+  window.RANK_DIM=b.dataset.d;
+  [...document.querySelectorAll('#rank-seg .seg-btn')].forEach(x=>x.classList.toggle('on',x===b)); render(); });
+['brand','channel'].forEach(key=>{
+  const btn=document.getElementById(`ms-${key}-btn`), ms=document.getElementById(`ms-${key}`);
+  btn.addEventListener('click',e=>{ e.stopPropagation();
+    document.querySelectorAll('.ms.open').forEach(o=>{ if(o!==ms) o.classList.remove('open'); });
+    ms.classList.toggle('open'); btn.setAttribute('aria-expanded', ms.classList.contains('open'));
+  });
+  ms.querySelector('.ms-panel')?.addEventListener('click',e=>e.stopPropagation());
+});
+document.addEventListener('click',()=>document.querySelectorAll('.ms.open').forEach(o=>o.classList.remove('open')));
+document.querySelectorAll('#daily-table thead th').forEach(th=>th.addEventListener('click',()=>{
+  const k=th.dataset.k; if(k===sortKey)sortAsc=!sortAsc; else{sortKey=k;sortAsc=(k==='date');} render();}));
+
+/* ============================================================
+   인사이트 질문 엔진 — 데이터 기반, 오프라인 동작
+============================================================ */
+const pad=n=>String(n).padStart(2,'0');
+const md=d=>{const p=d.split('-');return `${+p[1]}월 ${+p[2]}일`;};
+const absp=x=>(Math.abs(x)*100).toFixed(1)+'%p';
+const sum=(arr,k)=>arr.reduce((s,r)=>s+r[k],0);
+
+function pickYear(mm, dd, dates){
+  const years=[...new Set(dates.map(d=>d.slice(0,4)))].sort();
+  const hits=years.map(y=>`${y}-${pad(mm)}-${pad(dd)}`).filter(s=>dates.includes(s));
+  if(hits.length) return hits[hits.length-1];                     // 실제 존재하는 연도(최신) 우선
+  const yByMonth=[...new Set(dates.filter(d=>+d.slice(5,7)===+mm).map(d=>d.slice(0,4)))].sort();
+  const y=yByMonth.length?yByMonth[yByMonth.length-1]:years[0];    // 해당 월이 있는 연도, 없으면 최소연도
+  return `${y}-${pad(mm)}-${pad(dd)}`;
+}
+function resolveDate(text, dates){
+  if(!dates.length) return null; let m;
+  if(m=text.match(/(\d{4})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})/)){ const s=`${m[1]}-${pad(m[2])}-${pad(m[3])}`; return {date:s, inRange:dates.includes(s)}; }
+  if(m=text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일?/)){ const s=pickYear(m[1],m[2],dates); return {date:s, inRange:dates.includes(s)}; }
+  if(m=text.match(/(?:^|\D)(\d{1,2})[-/](\d{1,2})(?:\D|$)/)){ const s=pickYear(m[1],m[2],dates); return {date:s, inRange:dates.includes(s)}; }
+  if(m=text.match(/(\d{1,2})\s*일/)){ const c=dates.filter(d=>+d.slice(8)=== +m[1]); if(c.length) return {date:c[c.length-1], inRange:true}; }
+  return null;
+}
+
+function resolveDates(text, dates){ // 텍스트에 등장하는 모든 날짜를 등장 순서대로
+  if(!dates.length) return [];
+  const out=[]; let m;
+  let re=/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/g;
+  while(m=re.exec(text)) out.push({i:m.index, d:`${m[1]}-${pad(m[2])}-${pad(m[3])}`});
+  re=/(\d{1,2})\s*월\s*(\d{1,2})\s*일?/g;
+  while(m=re.exec(text)) out.push({i:m.index, d:pickYear(m[1],m[2],dates)});
+  out.sort((a,b)=>a.i-b.i);
+  const seen=new Set(), uniq=[];
+  out.forEach(o=>{ if(!seen.has(o.d)){ seen.add(o.d); uniq.push(o.d); } });
+  return uniq;
+}
+
+function weekRanges(dates){
+  const sorted=[...dates].sort(); const max=sorted[sorted.length-1];
+  const ms=86400000, base=new Date(max);
+  const s=dt=>new Date(base.getTime()+dt*ms).toISOString().slice(0,10);
+  return {thisStart:s(-6), thisEnd:s(0), prevStart:s(-13), prevEnd:s(-7)};
+}
+function mfmt(ym){ const p=ym.split('-'); return `${p[0]}년 ${+p[1]}월`; }
+function ymAgg(rows){
+  const m={}; rows.forEach(r=>{ const k=r.date.slice(0,7); (m[k]||(m[k]={rev:0,gp:0})); m[k].rev+=r.revenue; m[k].gp+=r.gp; });
+  return Object.keys(m).map(k=>({ym:k,rev:m[k].rev,gp:m[k].gp,margin:m[k].rev?m[k].gp/m[k].rev:0}));
+}
+function explainMonths(rows, which, metric, opts){
+  let x=rows; if(opts.brand)x=x.filter(r=>r.brand===opts.brand); if(opts.channel)x=x.filter(r=>r.channel===opts.channel);
+  const arr=ymAgg(x); if(!arr.length) return ans('해당 데이터가 없습니다.',[],null);
+  const key=metric==='rev'?'rev':metric==='gp'?'gp':'margin';
+  arr.sort((a,b)=> which==='high' ? (b[key]-a[key]) : (a[key]-b[key]));
+  const mlabel=metric==='rev'?'매출':metric==='gp'?'총이익':'이익률';
+  const fmtv=v=> metric==='margin'? pct(v) : KRWc(v);
+  const scope=[opts.brand,opts.channel].filter(Boolean).join(' ');
+  const top=arr[0];
+  const t=`${scope?scope+' ':''}${mlabel}이 ${which==='high'?'가장 높은':'가장 낮은'} 달은 <b>${mfmt(top.ym)}</b> — ${fmtv(top[key])}`;
+  const pts=arr.slice(0,6).map(m=>`${mfmt(m.ym)} — ${mlabel} ${fmtv(m[key])}${metric!=='margin'?` · 이익률 ${pct(m.margin)}`:''}`);
+  ans(t, pts, '월별 집계 기준입니다.');
+}
+function explainMonthsList(rows, metric, opts, range){
+  let x=rows; if(opts.brand)x=x.filter(r=>r.brand===opts.brand); if(opts.channel)x=x.filter(r=>r.channel===opts.channel); if(opts.product)x=x.filter(r=>r.name===opts.product);
+  let arr=ymAgg(x);
+  if(range){ const a=Math.min(range[0],range[1]), b=Math.max(range[0],range[1]); arr=arr.filter(m=>{const mm=+m.ym.slice(5,7); return mm>=a&&mm<=b;}); }
+  if(!arr.length) return ans('해당 기간 데이터가 없습니다.',[],null);
+  arr.sort((p,q)=> p.ym<q.ym?-1:1); // 시간순
+  const key=metric==='rev'?'rev':metric==='gp'?'gp':'margin';
+  const mlabel=metric==='rev'?'매출':metric==='gp'?'매출총이익':'매출총이익률';
+  const fmtv=v=> metric==='margin'? pct(v) : KRWc(v);
+  const scope=[opts.brand,opts.channel,opts.product].filter(Boolean).join(' ');
+  const title=`${scope?scope+' ':''}월별 ${mlabel}`;
+  const pts=arr.map(m=>`${mfmt(m.ym)} — ${mlabel} <span class="m">${fmtv(m[key])}</span>${metric==='margin'?` · 매출 ${KRWc(m.rev)} / 총이익 ${KRWc(m.gp)}`:` · 이익률 ${pct(m.margin)}`}`);
+  ans(title, pts, '월별 집계 기준입니다.');
+}
+
+function dayAgg(rows, keyFn){ // rows -> byKey + totals
+  keyFn=keyFn||(r=>r.brand);
+  const b={}; rows.forEach(r=>{const k=keyFn(r);(b[k]||={key:k,rev:0,gp:0});b[k].rev+=r.revenue;b[k].gp+=r.gp;});
+  const rev=sum(rows,'revenue'), gp=sum(rows,'gp');
+  Object.values(b).forEach(x=>{x.margin=x.rev?x.gp/x.rev:0;x.share=rev?x.rev/rev:0;});
+  return {byKey:b, rev, gp, margin:rev?gp/rev:0};
+}
+function detectBrand(text){
+  const joined=JOINED;
+  const brands=[...new Set(joined.map(r=>r.brand).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  for(const b of brands){ if(text.includes(b)) return b; }
+  return null;
+}
+function detectChannel(text){
+  const joined=JOINED;
+  const chs=[...new Set(joined.map(r=>r.channel).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  for(const c of chs){ if(text.includes(c)) return c; }
+  return null;
+}
+function detectProduct(text){
+  const joined=JOINED;
+  const ps=[...new Set(joined.map(r=>r.name).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  for(const p of ps){ if(p.length>=2 && text.includes(p)) return p; }
+  return null;
+}
+function detectMetric(text){
+  if(/이익률|마진|율/.test(text)) return 'margin';
+  if(/총\s*이익|이익/.test(text)) return 'gp';
+  if(/매출|판매액|거래액/.test(text)) return 'rev';
+  return 'margin';
+}
+
+function ans(title, points, foot){
+  const box=document.getElementById('ask-answer');
+  box.innerHTML=`<h4>${title}</h4>`+(points&&points.length?`<ul>${points.map(p=>`<li>${p}</li>`).join('')}</ul>`:'')+(foot?`<p class="foot">${foot}</p>`:'');
+  box.style.display='block';
+}
+
+function explainDay(mapped, dates, date, orphAll, opts, metric, note){
+  opts=opts||{}; metric=metric||'margin'; note=note||'';
+  const footTxt = note ? `${note} 범위에서 분석했습니다.` : `현재 필터와 무관하게 전체 로드 데이터 기준으로 분석했습니다.`;
+  const brand=opts.brand, channel=opts.channel, product=opts.product;
+  let rows=mapped, orph=orphAll;
+  if(brand){ rows=rows.filter(r=>r.brand===brand); orph=orph.filter(r=>r.brand===brand); }
+  if(channel){ rows=rows.filter(r=>r.channel===channel); orph=orph.filter(r=>r.channel===channel); }
+  if(product){ rows=rows.filter(r=>r.name===product); orph=orph.filter(r=>r.name===product); }
+  const byProduct = brand||channel||product;
+  const keyFn = product ? r=>r.channel : (byProduct ? r=>(r.name||r.sku) : r=>r.brand);   // 제품 고정 시 채널로 분해
+  const label = product ? '\ucc44\ub110' : (byProduct ? '\uc81c\ud488' : '\ube0c\ub79c\ub4dc');
+  const prefix = [brand,channel,product].filter(Boolean).join(' ') + (byProduct?' ':'');
+  if(!rows.some(r=>r.date===date)) return ans(`${md(date)} ${prefix}\ub370\uc774\ud130\uac00 \uc5c6\uc2b5\ub2c8\ub2e4.`, [], `\uc870\ud68c \uac00\ub2a5 \uae30\uac04: ${md(dates[0])} ~ ${md(dates[dates.length-1])}`);
+
+  const A=dayAgg(rows, keyFn);
+  const D=dayAgg(rows.filter(r=>r.date===date), keyFn);
+
+  // ---------- \uc774\uc775\ub960(margin): \ube44\uc911\u00d7\uc774\uc775\ub960 \uae30\uc5ec \ubd84\ud574 ----------
+  if(metric==='margin'){
+    const diff=D.margin-A.margin, dir=diff<0?'\ub0ae\uc2b5\ub2c8\ub2e4':'\ub192\uc2b5\ub2c8\ub2e4';
+    const title=`${md(date)} ${prefix}\uc774\uc775\ub960\uc740 <span class="${diff<0?'neg':'m'}">${pct(D.margin)}</span>\ub85c, \uae30\uac04 \ud3c9\uade0 <span class="m">${pct(A.margin)}</span>\ubcf4\ub2e4 <span class="${diff<0?'neg':'m'}">${absp(diff)}</span> ${dir}.`;
+    const decompose=(kf)=>{
+      const Ad=dayAgg(rows,kf), Dd=dayAgg(rows.filter(r=>r.date===date),kf);
+      const keys=[...new Set([...Object.keys(Dd.byKey),...Object.keys(Ad.byKey)])];
+      return keys.map(k=>{const d=Dd.byKey[k]||{share:0,margin:0},a=Ad.byKey[k]||{share:0,margin:0};
+        return{k,gap:(d.share*d.margin)-(a.share*a.margin),dShare:d.share,aShare:a.share,dM:d.margin,aM:a.margin};})
+        .sort((x,y)=> diff<0 ? x.gap-y.gap : y.gap-x.gap);
+    };
+    const phrase=(c,kind)=>{
+      const up=c.dShare>c.aShare*1.12, dn=c.dShare<c.aShare*0.88, tag=kind==='\ucc44\ub110'?'\ucc44\ub110 \uad00\uc810\uc5d0\uc120 ':'';
+      if(diff<0){
+        if(up && c.dM<A.margin) return `${tag}\uc800\ub9c8\uc9c4 ${kind} <b>${c.k}</b>(\uc774\uc775\ub960 ${pct(c.dM)})\uc758 \ub9e4\ucd9c \ube44\uc911\uc774 \ud3c9\uc18c <span class="m">${pct(c.aShare)}</span> \u2192 \uc774\ub0a0 <span class="neg">${pct(c.dShare)}</span>\ub85c \ucee4\uc84c\uc2b5\ub2c8\ub2e4.`;
+        if(c.dM<c.aM*0.95) return `${tag}<b>${c.k}</b> \uc774\uc775\ub960\uc774 \ud3c9\uc18c <span class="m">${pct(c.aM)}</span> \u2192 \uc774\ub0a0 <span class="neg">${pct(c.dM)}</span>\ub85c \ub5a8\uc5b4\uc84c\uc2b5\ub2c8\ub2e4.`;
+        if(dn && c.aM>A.margin) return `${tag}\uace0\ub9c8\uc9c4 ${kind} <b>${c.k}</b>\uc758 \ub9e4\ucd9c \ube44\uc911\uc774 \ud3c9\uc18c <span class="m">${pct(c.aShare)}</span> \u2192 \uc774\ub0a0 <span class="neg">${pct(c.dShare)}</span>\ub85c \uc904\uc5c8\uc2b5\ub2c8\ub2e4.`;
+        return `${tag}<b>${c.k}</b>\uc758 \ub9e4\ucd9c \uad6c\uc131 \ubcc0\ud654\uac00 \uc774\uc775\ub960\uc744 \ub055\uc5b4\ub0b4\ub838\uc2b5\ub2c8\ub2e4 (\ube44\uc911 ${pct(c.aShare)}\u2192${pct(c.dShare)}, \uc774\uc775\ub960 ${pct(c.dM)}).`;
+      } else {
+        if(up && c.dM>A.margin) return `${tag}\uace0\ub9c8\uc9c4 ${kind} <b>${c.k}</b>(\uc774\uc775\ub960 ${pct(c.dM)})\uc758 \ub9e4\ucd9c \ube44\uc911\uc774 \ud3c9\uc18c <span class="m">${pct(c.aShare)}</span> \u2192 \uc774\ub0a0 <span class="m">${pct(c.dShare)}</span>\ub85c \ucee4\uc84c\uc2b5\ub2c8\ub2e4.`;
+        return `${tag}<b>${c.k}</b>\uc758 \uae30\uc5ec\uac00 \ud3c9\uc18c\ubcf4\ub2e4 \ucef8\uc2b5\ub2c8\ub2e4 (\ube44\uc911 ${pct(c.aShare)}\u2192${pct(c.dShare)}, \uc774\uc775\ub960 ${pct(c.dM)}).`;
+      }
+    };
+    const pts=[];
+    decompose(keyFn).slice(0,2).forEach(c=>{ if(Math.abs(c.gap)>=0.002) pts.push(phrase(c,label)); });
+    if(!channel && !product){ const c=decompose(r=>r.channel)[0]; if(c && Math.abs(c.gap)>=0.003) pts.push(phrase(c,'\ucc44\ub110')); }
+    const orphDay=orph.filter(r=>r.date===date);
+    if(orphDay.length){ const oRev=sum(orphDay,'revenue'), ratio=oRev/(D.rev+oRev);
+      if(ratio>0.02) pts.push(`\uc774\ub0a0 <b>\uc6d0\uac00 \ubbf8\ub9e4\ud551 \ub9e4\ucd9c <span class="neg">${KRW(oRev)}</span></b>(${prefix?prefix+'\ub0b4 ':'\uc804\uccb4\uc758 '}${pct(ratio)})\uc774 \uc774\uc775 \uacc4\uc0b0\uc5d0\uc11c \ube60\uc838, \ud45c\uc2dc \uc774\uc775\ub960\uc774 \uc2e4\uc81c\uc640 \ub2e4\ub97c \uc218 \uc788\uc2b5\ub2c8\ub2e4.`); }
+    if(!pts.length) pts.push(`\ud2b9\uc815 ${label}\u00b7\ucc44\ub110\ubcf4\ub2e4 \uc804\ubc18\uc801\uc73c\ub85c \uace0\ub978 \ubcc0\ud654\uc600\uc2b5\ub2c8\ub2e4. \ud574\ub2f9\uc77c ${prefix}\ub9e4\ucd9c ${KRWc(D.rev)}, \ucd1d\uc774\uc775 ${KRWc(D.gp)}.`);
+    return ans(title, pts, footTxt);
+  }
+
+  // ---------- \ub9e4\ucd9c(rev) / \ucd1d\uc774\uc775(gp): \uc77c\ud3c9\uade0 \ub300\ube44 \uc218\uc900(level) \ube44\uad50 ----------
+  const mLab = metric==='rev'?'\ub9e4\ucd9c':'\ucd1d\uc774\uc775';
+  const field = metric==='rev'?'rev':'gp';
+  const nD = new Set(rows.map(r=>r.date)).size || 1;
+  const dayVal=D[field], avgVal=A[field]/nD, diff=dayVal-avgVal, dir=diff<0?'\uc801\uc2b5\ub2c8\ub2e4':'\ub9ce\uc2b5\ub2c8\ub2e4';
+  const title=`${md(date)} ${prefix}${mLab}\uc740 <span class="${diff<0?'neg':'m'}">${KRWc(dayVal)}</span>\ub85c, \uc77c\ud3c9\uade0 <span class="m">${KRWc(avgVal)}</span>\ubcf4\ub2e4 <span class="${diff<0?'neg':'m'}">${KRWc(Math.abs(diff))}</span> ${dir}.`;
+  const decompL=(kf)=>{
+    const Ad=dayAgg(rows,kf), Dd=dayAgg(rows.filter(r=>r.date===date),kf);
+    const keys=[...new Set([...Object.keys(Dd.byKey),...Object.keys(Ad.byKey)])];
+    return keys.map(k=>{const dV=(Dd.byKey[k]||{})[field]||0, aV=((Ad.byKey[k]||{})[field]||0)/nD; return{k,dV,aV,gap:dV-aV};})
+      .sort((x,y)=> diff<0 ? x.gap-y.gap : y.gap-x.gap);
+  };
+  const phraseL=(c,kind)=>{ const tag=kind==='\ucc44\ub110'?'\ucc44\ub110 \uad00\uc810\uc5d0\uc120 ':'';
+    return diff<0 ? `${tag}<b>${c.k}</b> ${mLab}\uc774 \uc77c\ud3c9\uade0 <span class="m">${KRWc(c.aV)}</span> \u2192 \uc774\ub0a0 <span class="neg">${KRWc(c.dV)}</span>\ub85c \uc904\uc5c8\uc2b5\ub2c8\ub2e4.`
+                  : `${tag}<b>${c.k}</b> ${mLab}\uc774 \uc77c\ud3c9\uade0 <span class="m">${KRWc(c.aV)}</span> \u2192 \uc774\ub0a0 <span class="m">${KRWc(c.dV)}</span>\ub85c \ub298\uc5c8\uc2b5\ub2c8\ub2e4.`; };
+  const pts=[];
+  decompL(keyFn).slice(0,2).forEach(c=>{ if(Math.abs(c.gap) >= Math.abs(avgVal)*0.03) pts.push(phraseL(c,label)); });
+  if(!channel && !product){ const c=decompL(r=>r.channel)[0]; if(c && Math.abs(c.gap) >= Math.abs(avgVal)*0.05) pts.push(phraseL(c,'\ucc44\ub110')); }
+  if(metric==='rev'){ const orphDay=orph.filter(r=>r.date===date); if(orphDay.length){ const oRev=sum(orphDay,'revenue');
+    if(oRev>0) pts.push(`\uc774\ub0a0 \ub9e4\ucd9c\uc5d0\ub294 \uc6d0\uac00 \ubbf8\ub9e4\ud551 \ub9e4\ucd9c <b>${KRW(oRev)}</b>\uc774 \ud3ec\ud568\ub3fc \uc788\uc2b5\ub2c8\ub2e4 (\ucd1d\uc774\uc775\uc5d0\ub294 \ubbf8\ubc18\uc601).`); } }
+  if(!pts.length) pts.push(`\ud2b9\uc815 ${label}\u00b7\ucc44\ub110\ubcf4\ub2e4 \uc804\ubc18\uc801\uc73c\ub85c \uace0\ub978 ${diff<0?'\uac10\uc18c':'\uc99d\uac00'}\uc600\uc2b5\ub2c8\ub2e4.`);
+  return ans(title, pts, footTxt);
+}
+
+function explainExtreme(mapped, dates, orphAll, which, opts, metric, note){
+  opts=opts||{}; metric=metric||'margin';
+  let rows=mapped;
+  if(opts.brand) rows=rows.filter(r=>r.brand===opts.brand);
+  if(opts.channel) rows=rows.filter(r=>r.channel===opts.channel);
+  if(opts.product) rows=rows.filter(r=>r.name===opts.product);
+  const byDay={};
+  rows.forEach(r=>{(byDay[r.date]||={rev:0,gp:0});byDay[r.date].rev+=r.revenue;byDay[r.date].gp+=r.gp;});
+  const valOf = v => metric==='rev'?v.rev : metric==='gp'?v.gp : (v.rev?v.gp/v.rev:0);
+  const arr=Object.entries(byDay).map(([d,v])=>({d,val:valOf(v)})).sort((a,b)=>a.val-b.val);
+  if(!arr.length) return ans('해당 데이터가 없습니다.',[],null);
+  const pick = which==='low'?arr[0]:arr[arr.length-1];
+  explainDay(mapped, dates, pick.d, orphAll, opts, metric, note);
+}
+
+// 범위 단위 원인 설명 — 채널 믹스 중심 (특정 하루가 아니라 기간 전체를 설명)
+function explainScope(scoped, allMapped, opts, metric, which, note){
+  opts=opts||{}; metric=metric||'margin'; note=note||'';
+  const foot = (note?`${note} 범위, `:'') + '채널 믹스 중심으로 분석했습니다.';
+  const f=rows=>{ let x=rows; if(opts.brand)x=x.filter(r=>r.brand===opts.brand); if(opts.channel)x=x.filter(r=>r.channel===opts.channel); if(opts.product)x=x.filter(r=>r.name===opts.product); return x; };
+  const S=f(scoped);
+  const prefix=[opts.brand,opts.channel,opts.product].filter(Boolean).join(' ');
+  if(!S.length) return ans(`${prefix} 해당 범위 데이터가 없습니다.`,[],null);
+  const sRev=sum(S,'revenue'), sGp=sum(S,'gp'), sM=sRev?sGp/sRev:0;
+  const bRev=sum(allMapped,'revenue'), bGp=sum(allMapped,'gp'), bM=bRev?bGp/bRev:0;
+  const chanFixed=!!opts.channel;
+  const dimKey = chanFixed ? (r=>(r.name||r.sku)) : (r=>r.channel);
+  const dimName = chanFixed ? '중분류' : '채널';
+
+  // 차원별(채널 우선) 집계: scope vs 전체
+  const agg=(rows,kf)=>{ const m={}; rows.forEach(r=>{const k=kf(r)||'(미지정)';(m[k]||(m[k]={rev:0,gp:0}));m[k].rev+=r.revenue;m[k].gp+=r.gp;}); return m; };
+  const sBy=agg(S,dimKey), bBy=agg(allMapped,dimKey);
+  const keys=[...new Set([...Object.keys(sBy),...Object.keys(bBy)])];
+
+  if(metric==='margin'){
+    const diff=sM-bM, dir=diff<0?'낮습니다':'높습니다';
+    const title=`${prefix} 이익률은 <span class="${diff<0?'neg':'m'}">${pct(sM)}</span>로, 전체 평균 <span class="m">${pct(bM)}</span>보다 <span class="${diff<0?'neg':'m'}">${absp(diff)}</span> ${dir}.`;
+    // share×margin 기여도로 채널(또는 중분류) 랭킹
+    const contrib=keys.map(k=>{ const s=sBy[k]||{rev:0,gp:0}, b=bBy[k]||{rev:0,gp:0};
+      const sShare=sRev?s.rev/sRev:0, sMar=s.rev?s.gp/s.rev:0, bShare=bRev?b.rev/bRev:0, bMar=b.rev?b.gp/b.rev:0;
+      return {k,sShare,sMar,bShare,bMar,gap:(sShare*sMar)-(bShare*bMar)};
+    }).sort((a,b)=> diff<0 ? a.gap-b.gap : b.gap-a.gap);
+    const pts=[];
+    contrib.filter(c=>c.sShare>=0.03).slice(0,3).forEach(c=>{
+      const upShare=c.sShare>c.bShare*1.12, dnShare=c.sShare<c.bShare*0.88;
+      if(diff<0){
+        if(upShare && c.sMar<bM) pts.push(`<b>${c.k}</b> — 저마진 채널(이익률 <span class="neg">${pct(c.sMar)}</span>) 비중이 전체 평균 <span class="m">${pct(c.bShare)}</span> → 이 범위 <span class="neg">${pct(c.sShare)}</span>로 <b>커져</b> 이익률을 끌어내렸습니다.`);
+        else if(c.sMar<c.bMar*0.97) pts.push(`<b>${c.k}</b> — 이 채널 이익률이 평균 <span class="m">${pct(c.bMar)}</span> → 이 범위 <span class="neg">${pct(c.sMar)}</span>로 낮아졌습니다 (비중 ${pct(c.sShare)}).`);
+        else pts.push(`<b>${c.k}</b> — 비중 <span class="m">${pct(c.sShare)}</span>, 이익률 <span class="${c.sMar<sM?'neg':'m'}">${pct(c.sMar)}</span> (믹스 영향).`);
+      } else {
+        if(upShare && c.sMar>bM) pts.push(`<b>${c.k}</b> — 고마진 채널(이익률 <span class="m">${pct(c.sMar)}</span>) 비중이 평균 <span class="m">${pct(c.bShare)}</span> → 이 범위 <span class="m">${pct(c.sShare)}</span>로 커졌습니다.`);
+        else pts.push(`<b>${c.k}</b> — 비중 <span class="m">${pct(c.sShare)}</span>, 이익률 <span class="m">${pct(c.sMar)}</span>.`);
+      }
+    });
+    // 채널 고정이 아닐 때만, 보조로 중분류 믹스 한 줄
+    if(!chanFixed && !opts.product){
+      const sP=agg(S,r=>(r.name||r.sku));
+      const parr=Object.entries(sP).map(([k,v])=>({k,share:sRev?v.rev/sRev:0,margin:v.rev?v.gp/v.rev:0})).sort((a,b)=>a.margin-b.margin);
+      const lowP=parr.find(p=>p.share>=0.08 && p.margin<sM);
+      if(lowP) pts.push(`(참고) 중분류 관점: <b>${lowP.k}</b>(이익률 ${pct(lowP.margin)}, 비중 ${pct(lowP.share)})가 저마진 축입니다.`);
+    }
+    if(!pts.length) pts.push(`뚜렷한 채널 편중 없이 전반적으로 ${diff<0?'낮은':'높은'} 수준입니다. 범위 매출 ${KRWc(sRev)}, 총이익 ${KRWc(sGp)}.`);
+    return ans(title, pts, foot);
+  }
+
+  // 매출/총이익: 채널별 기여 수준
+  const field=metric==='rev'?'rev':'gp', mLab=metric==='rev'?'매출':'총이익';
+  const sVal=metric==='rev'?sRev:sGp;
+  const title=`${prefix} ${mLab}은 <span class="m">${KRWc(sVal)}</span>입니다 (이익률 ${pct(sM)}).`;
+  const arr=keys.map(k=>{ const s=sBy[k]||{rev:0,gp:0}; return {k,val:s[field],share:sVal?s[field]/sVal:0,margin:s.rev?s.gp/s.rev:0}; })
+    .sort((a,b)=> which==='low'? a.val-b.val : b.val-a.val);
+  const pts=arr.filter(c=>Math.abs(c.share)>=0.03).slice(0,4).map(c=>`<b>${c.k}</b> — ${mLab} <span class="m">${KRWc(c.val)}</span> (비중 ${pct(c.share)}, 이익률 ${pct(c.margin)})`);
+  if(!pts.length) pts.push(`범위 매출 ${KRWc(sRev)}, 총이익 ${KRWc(sGp)}.`);
+  return ans(title, pts, foot);
+}
+
+function explainDims(mapped, keyFn, label, which, metric, opts, note){
+  metric=metric||'margin'; opts=opts||{}; note=note||'';
+  let rows=mapped;
+  if(opts.brand) rows=rows.filter(r=>r.brand===opts.brand);
+  if(opts.channel) rows=rows.filter(r=>r.channel===opts.channel);
+  if(opts.product) rows=rows.filter(r=>(r.name||r.sku)===opts.product);
+  const prefix=[opts.brand,opts.channel,opts.product].filter(Boolean).join(' ');
+  const A=dayAgg(rows, keyFn);
+  if(metric==='share') which = which||'high';
+  const valOf = x => metric==='rev'?x.rev : metric==='gp'?x.gp : metric==='share'?x.share : x.margin;
+  const arr=Object.values(A.byKey).sort((a,b)=> which==='low'?valOf(a)-valOf(b):valOf(b)-valOf(a));
+  const mLab = metric==='rev'?'매출' : metric==='gp'?'총이익' : metric==='share'?'매출 비중' : '이익률';
+  const pts=arr.map(b=>{
+    const main = metric==='rev'?`매출 <span class="m">${KRWc(b.rev)}</span>`
+      : metric==='gp'?`총이익 <span class="m">${KRWc(b.gp)}</span>`
+      : metric==='share'?`매출 비중 <span class="m">${pct(b.share)}</span>`
+      : `이익률 <span class="m">${pct(b.margin)}</span>`;
+    const extra = metric==='margin'?`총이익 ${KRWc(b.gp)} (매출 비중 ${pct(b.share)})`
+      : metric==='share'?`매출 ${KRWc(b.rev)} · 이익률 ${pct(b.margin)}`
+      : `이익률 ${pct(b.margin)} (매출 비중 ${pct(b.share)})`;
+    return `<b>${b.key}</b> — ${main}, ${extra}`;
+  });
+  const orderTxt = metric==='share' ? (which==='low'?'낮은 순':'높은 순') : (which==='low'?'낮은 순':'높은 순');
+  ans(`${note?note+' ':''}${prefix?prefix+' ':''}${label}별 ${mLab} ${orderTxt}`, pts, note?`${note} 범위 기준.`:`전체 로드 데이터 기준.`);
+}
+
+// 두 기간(또는 두 날짜) 비교 — from → to 변화의 원인 분해
+function comparePeriods(keyFn, label, metric, from, to, prefix, includeChannel){
+  const F=dayAgg(from.rows, keyFn), T=dayAgg(to.rows, keyFn);
+  if(!from.rows.length || !to.rows.length) return ans(`${prefix}비교할 데이터가 부족합니다.`, [], `조회 가능 기간 안의 날짜/기간인지 확인해 주세요.`);
+
+  if(metric==='margin'){
+    const diff=T.margin-F.margin, dir=diff<0?'하락':'상승';
+    const title=`${prefix}이익률이 ${from.label} <span class="m">${pct(F.margin)}</span> → ${to.label} <span class="${diff<0?'neg':'m'}">${pct(T.margin)}</span> (<span class="${diff<0?'neg':'m'}">${absp(diff)}</span> ${dir}).`;
+    const decompose=(kf)=>{ const Fd=dayAgg(from.rows,kf), Td=dayAgg(to.rows,kf);
+      const keys=[...new Set([...Object.keys(Fd.byKey),...Object.keys(Td.byKey)])];
+      return keys.map(k=>{const f=Fd.byKey[k]||{share:0,margin:0}, t=Td.byKey[k]||{share:0,margin:0};
+        return{k,gap:(t.share*t.margin)-(f.share*f.margin),fShare:f.share,tShare:t.share,fM:f.margin,tM:t.margin};})
+        .sort((x,y)=> diff<0 ? x.gap-y.gap : y.gap-x.gap); };
+    const phrase=(c,kind,lab)=>{ const up=c.tShare>c.fShare*1.12, dn=c.tShare<c.fShare*0.88, tag=kind==='채널'?'채널 관점에선 ':'';
+      if(diff<0){
+        if(up && c.tM<T.margin) return `${tag}저마진 ${lab} <b>${c.k}</b>(이익률 ${pct(c.tM)}) 비중이 ${from.label} <span class="m">${pct(c.fShare)}</span> → ${to.label} <span class="neg">${pct(c.tShare)}</span>로 커졌습니다.`;
+        if(c.tM<c.fM*0.95) return `${tag}<b>${c.k}</b> 이익률이 ${from.label} <span class="m">${pct(c.fM)}</span> → ${to.label} <span class="neg">${pct(c.tM)}</span>로 떨어졌습니다.`;
+        if(dn && c.fM>F.margin) return `${tag}고마진 ${lab} <b>${c.k}</b> 비중이 ${from.label} <span class="m">${pct(c.fShare)}</span> → ${to.label} <span class="neg">${pct(c.tShare)}</span>로 줄었습니다.`;
+        return `${tag}<b>${c.k}</b>의 구성 변화 (비중 ${pct(c.fShare)}→${pct(c.tShare)}, 이익률 ${pct(c.fM)}→${pct(c.tM)}).`;
+      } else {
+        if(up && c.tM>T.margin) return `${tag}고마진 ${lab} <b>${c.k}</b>(이익률 ${pct(c.tM)}) 비중이 ${from.label} <span class="m">${pct(c.fShare)}</span> → ${to.label} <span class="m">${pct(c.tShare)}</span>로 커졌습니다.`;
+        return `${tag}<b>${c.k}</b>의 기여 확대 (비중 ${pct(c.fShare)}→${pct(c.tShare)}, 이익률 ${pct(c.fM)}→${pct(c.tM)}).`;
+      } };
+    const pts=[];
+    decompose(keyFn).slice(0,2).forEach(c=>{ if(Math.abs(c.gap)>=0.002) pts.push(phrase(c,label,label)); });
+    if(includeChannel){ const c=decompose(r=>r.channel)[0]; if(c && Math.abs(c.gap)>=0.003) pts.push(phrase(c,'채널','채널')); }
+    if(!pts.length) pts.push(`특정 ${label}·채널보다 전반적으로 고른 변화였습니다.`);
+    return ans(title, pts, `${from.label}·${to.label} 두 기간의 매출가중 이익률을 비교했습니다.`);
+  }
+
+  // rev / gp: 수준 비교
+  const mLab=metric==='rev'?'매출':'총이익', field=metric==='rev'?'rev':'gp';
+  const Fv=F[field], Tv=T[field], diff=Tv-Fv, dir=diff<0?'감소':'증가';
+  const base=Math.max(Math.abs(Fv),Math.abs(Tv),1);
+  const title=`${prefix}${mLab}이 ${from.label} <span class="m">${KRWc(Fv)}</span> → ${to.label} <span class="${diff<0?'neg':'m'}">${KRWc(Tv)}</span> (<span class="${diff<0?'neg':'m'}">${KRWc(Math.abs(diff))}</span> ${dir}).`;
+  const decompL=(kf)=>{ const Fd=dayAgg(from.rows,kf), Td=dayAgg(to.rows,kf);
+    const keys=[...new Set([...Object.keys(Fd.byKey),...Object.keys(Td.byKey)])];
+    return keys.map(k=>{const fV=(Fd.byKey[k]||{})[field]||0, tV=(Td.byKey[k]||{})[field]||0; return{k,fV,tV,gap:tV-fV};})
+      .sort((x,y)=> diff<0 ? x.gap-y.gap : y.gap-x.gap); };
+  const phraseL=(c,kind)=>{ const tag=kind==='채널'?'채널 관점에선 ':''; const kd=(c.tV-c.fV)<0?'줄었습니다':'늘었습니다'; const cl=(c.tV-c.fV)<0?'neg':'m';
+    return `${tag}<b>${c.k}</b> ${mLab}이 ${from.label} <span class="m">${KRWc(c.fV)}</span> → ${to.label} <span class="${cl}">${KRWc(c.tV)}</span>로 ${kd}.`; };
+  const pts=[];
+  decompL(keyFn).slice(0,2).forEach(c=>{ if(Math.abs(c.gap)>=base*0.03) pts.push(phraseL(c,label)); });
+  if(includeChannel){ const c=decompL(r=>r.channel)[0]; if(c && Math.abs(c.gap)>=base*0.05) pts.push(phraseL(c,'채널')); }
+  if(!pts.length) pts.push(`특정 ${label}·채널보다 전반적으로 고른 ${dir}였습니다.`);
+  return ans(title, pts, `${from.label}·${to.label} 두 기간의 합계를 비교했습니다.`);
+}
+
+// 두 기간 사이에 차원(채널/브랜드/제품)을 '변화폭' 순으로 랭킹
+function compareDimsOverPeriods(keyFn, label, metric, from, to, chgDir, prefix){
+  prefix=prefix||'';
+  if(!from.rows.length && !to.rows.length) return ans(`${prefix}비교할 데이터가 부족합니다.`, [], null);
+  const F=dayAgg(from.rows,keyFn), T=dayAgg(to.rows,keyFn);
+  const keys=[...new Set([...Object.keys(F.byKey),...Object.keys(T.byKey)])];
+  const valOf = x => metric==='rev'?x.rev : metric==='gp'?x.gp : x.margin;
+  const rows=keys.map(k=>{ const f=F.byKey[k], t=T.byKey[k];
+    return {k, fv:f?valOf(f):0, tv:t?valOf(t):0, chg:(t?valOf(t):0)-(f?valOf(f):0), hasF:!!f, hasT:!!t}; })
+    .sort((a,b)=> chgDir==='high' ? b.chg-a.chg : a.chg-b.chg);
+  const mLab = metric==='rev'?'매출':metric==='gp'?'총이익':'이익률';
+  const fmt = metric==='margin'?pct:KRWc;
+  const fmtC = metric==='margin'?(x=>absp(x)):(x=>KRWc(Math.abs(x)));
+  const pts=rows.map(r=>{ const up=r.chg>=0, cls=up?'m':'neg', arrow=up?'▲':'▼';
+    const note = !r.hasF?' · 전기 판매 없음(신규)' : !r.hasT?' · 당기 판매 없음' : '';
+    return `<b>${r.k}</b> — ${fmt(r.fv)} → <span class="${cls}">${fmt(r.tv)}</span> <span class="${cls}">${arrow} ${fmtC(r.chg)}</span>${note}`; });
+  ans(`${prefix}${label}별 ${mLab} ${from.label} → ${to.label} ${chgDir==='high'?'상승':'하락'}폭 순`, pts,
+    `${from.label}·${to.label} 두 기간의 ${label}별 ${mLab} 변화를 큰 순으로 정렬했습니다.`);
+}
+
+function askInsight(text){
+  const q=(text||'').trim();
+  const joined=JOINED;
+  const mapped=joined.filter(r=>r.mapped);
+  const orphAll=joined.filter(r=>!r.mapped);
+  const dates=[...new Set(joined.map(r=>r.date))].sort();
+  if(!q){ ans('무엇이 궁금하세요?', ['특정 날짜의 이익률이 낮은/높은 이유','이익률이 가장 낮은/높은 날','브랜드별 이익률 비교'], '아래 예시를 눌러보셔도 됩니다.'); return; }
+
+  const low=/가장\s*낮|제일\s*낮|최저|저조|낮은|낮아|하락|떨어|감소|줄어|나빠|악화/.test(q);
+  const high=/가장\s*높|제일\s*높|최고|최대|높은|높아|좋아|개선|오른|상승|올라|증가|늘어/.test(q);
+  const brand=detectBrand(q);
+  const channel=detectChannel(q);
+  const product=detectProduct(q);
+  const metric=detectMetric(q);
+  const opts={brand,channel,product};
+  const which = high&&!low?'high':'low';
+  const byProduct = brand||channel;
+  const cmpKeyFn = product ? r=>r.channel : (byProduct ? r=>(r.name||r.sku) : r=>r.brand);
+  const cmpLabel = product ? '채널' : (byProduct ? '중분류' : '브랜드');
+  const cmpPrefix = [brand,channel,product].filter(Boolean).join(' ') + ((byProduct||product)?' ':'');
+  const filt = rows => { let x=rows; if(brand)x=x.filter(r=>r.brand===brand); if(channel)x=x.filter(r=>r.channel===channel); if(product)x=x.filter(r=>r.name===product); return x; };
+
+  // ---- 기간: 비교(두 기간) vs 범위 한정 구분 ----
+  const multi=resolveDates(q, dates);
+  const hasVs=/대비|vs|버시스|비교/i.test(q);
+  const wkPrev=/지난\s*주|저번\s*주|전주|전\s*주/.test(q);
+  const wkThis=/이번\s*주|금주|이번주/.test(q);
+  const moThis=/이번\s*달|금월|이달/.test(q), moPrev=/지난\s*달|저번\s*달|전\s*달|전월/.test(q);
+  const monthsInData=[...new Set(dates.map(d=>d.slice(0,7)))].sort();
+  const ymFor=n=>{ const ys=[...new Set(dates.filter(d=>+d.slice(5,7)===n).map(d=>d.slice(0,4)))].sort(); return ys.length?`${ys[ys.length-1]}-${pad(n)}`:null; };
+  const bareMonths=[]; { let re=/(?:^|\D)(\d{1,2})\s*월(?!\s*\d)/g, mm2; while(mm2=re.exec(q)){ const v=+mm2[1]; if(v>=1&&v<=12&&!bareMonths.includes(v)) bareMonths.push(v); } }
+  const w=weekRanges(dates); const inR=(d,a,b)=>d>=a&&d<=b;
+  const rng=(a,b)=>`${a.slice(5)}~${b.slice(5)}`;
+  const wkCmp = (wkPrev&&wkThis) || (hasVs&&(wkPrev||wkThis)) || /주간\s*비교|주\s*대비/.test(q);
+  const moCmp = (moPrev&&moThis) || (hasVs&&(moPrev||moThis)) || (bareMonths.length>=2) || (hasVs&&bareMonths.length===1&&!/\d{1,2}\s*월\s*\d{1,2}\s*일/.test(q));
+  const isCompare = multi.length>=2 || wkCmp || moCmp;
+
+  // 0) 두 기간 비교
+  if(isCompare){
+    let pf=null;
+    if(multi.length>=2){
+      const [f,t]=multi.slice(0,2);
+      if(!dates.includes(f)||!dates.includes(t)){ ans('해당 날짜의 데이터가 없습니다.', [], `조회 가능 기간: ${md(dates[0])} ~ ${md(dates[dates.length-1])}`); return; }
+      pf={ fromSel:r=>r.date===f, toSel:r=>r.date===t, fromLabel:md(f), toLabel:md(t) };
+    } else if(moCmp){
+      let fromYm,toYm;
+      if(bareMonths.length>=2){ fromYm=ymFor(bareMonths[0]); toYm=ymFor(bareMonths[1]); }
+      else if(bareMonths.length===1){ toYm=ymFor(bareMonths[0]); const i=monthsInData.indexOf(toYm); fromYm=i>0?monthsInData[i-1]:null; }
+      else { toYm=monthsInData[monthsInData.length-1]; fromYm=monthsInData[monthsInData.length-2]; } // 지난달 대비 이번달
+      if(!fromYm||!toYm){ ans('비교할 달을 찾지 못했어요.', [], `데이터에 있는 달: ${monthsInData.join(', ')}`); return; }
+      pf={ fromSel:r=>r.date.slice(0,7)===fromYm, toSel:r=>r.date.slice(0,7)===toYm, fromLabel:mfmt(fromYm), toLabel:mfmt(toYm) };
+    } else {
+      pf={ fromSel:r=>inR(r.date,w.prevStart,w.prevEnd), toSel:r=>inR(r.date,w.thisStart,w.thisEnd),
+           fromLabel:`전주(${rng(w.prevStart,w.prevEnd)})`, toLabel:`이번주(${rng(w.thisStart,w.thisEnd)})` };
+    }
+    const chgDir = (low&&!high) ? 'low' : 'high';
+    if(/채널/.test(q) && !channel){
+      const base=brand?mapped.filter(r=>r.brand===brand):mapped;
+      return compareDimsOverPeriods(r=>r.channel, '채널', metric,
+        {rows:base.filter(pf.fromSel),label:pf.fromLabel},{rows:base.filter(pf.toSel),label:pf.toLabel}, chgDir, brand?brand+' ':'');
+    }
+    if(/제품|품목|중분류|SKU/i.test(q)){
+      const base=filt(mapped);
+      return compareDimsOverPeriods(r=>(r.name||r.sku), '중분류', metric,
+        {rows:base.filter(pf.fromSel),label:pf.fromLabel},{rows:base.filter(pf.toSel),label:pf.toLabel}, chgDir, cmpPrefix);
+    }
+    if(/브랜드/.test(q) && !brand){
+      const base=channel?mapped.filter(r=>r.channel===channel):mapped;
+      return compareDimsOverPeriods(r=>r.brand, '브랜드', metric,
+        {rows:base.filter(pf.fromSel),label:pf.fromLabel},{rows:base.filter(pf.toSel),label:pf.toLabel}, chgDir, channel?channel+' ':'');
+    }
+    const base=filt(mapped);
+    return comparePeriods(cmpKeyFn, cmpLabel, metric,
+      {rows:base.filter(pf.fromSel),label:pf.fromLabel},{rows:base.filter(pf.toSel),label:pf.toLabel}, cmpPrefix, !channel);
+  }
+
+  // 범위 한정(한 주) — "지난주 …", "이번주 …" (비교가 아닐 때)
+  let scMapped=mapped, scOrph=orphAll, scNote='';
+  if(wkThis){ scMapped=mapped.filter(r=>inR(r.date,w.thisStart,w.thisEnd)); scOrph=orphAll.filter(r=>inR(r.date,w.thisStart,w.thisEnd)); scNote=`이번주(${rng(w.thisStart,w.thisEnd)})`; }
+  else if(wkPrev){ scMapped=mapped.filter(r=>inR(r.date,w.prevStart,w.prevEnd)); scOrph=orphAll.filter(r=>inR(r.date,w.prevStart,w.prevEnd)); scNote=`지난주(${rng(w.prevStart,w.prevEnd)})`; }
+  else {
+    // 범위 한정(한 달) — "이번달 …", "지난달 …", "3월 …"
+    let ym=null, lab='';
+    if(moThis){ ym=monthsInData[monthsInData.length-1]; lab='이번달'; }
+    else if(moPrev){ ym=monthsInData[monthsInData.length-2]; lab='지난달'; }
+    else if(bareMonths.length===1){ ym=ymFor(bareMonths[0]); lab=`${bareMonths[0]}월`; }
+    if(ym){ scMapped=mapped.filter(r=>r.date.slice(0,7)===ym); scOrph=orphAll.filter(r=>r.date.slice(0,7)===ym); scNote=`${lab}(${mfmt(ym)})`; }
+  }
+
+  // 1) 월 단위 랭킹 — "가장 낮은/높은 달", "월별 …"
+  const monthRank = (/(가장|제일|최저|최고|낮은|높은|어느|무슨)\s*달|월별/.test(q)) && (low||high) && !/\d{1,2}\s*월\s*\d{1,2}\s*일/.test(q);
+  if(monthRank){ explainMonths(mapped, which, metric, opts); return; }
+
+  // 1-b) 월별 나열 — "월별 …", "1~6월 …", "매달"
+  const rangeM = q.match(/(\d{1,2})\s*[~\-–]\s*(\d{1,2})\s*월/);
+  const monthList = /월별|달별|매달|매월/.test(q) || !!rangeM;
+  if(monthList){ explainMonthsList(mapped, metric, opts, rangeM?[+rangeM[1],+rangeM[2]]:null); return; }
+
+  // 2) 단일 날짜
+  const dm=resolveDate(q, dates);
+  if(dm && !dm.inRange){ ans(`${md(dm.date)} 데이터가 없습니다.`, [], `조회 가능 기간: ${md(dates[0])} ~ ${md(dates[dates.length-1])}`); return; }
+  if(dm){ explainDay(mapped, dates, dm.date, orphAll, opts, metric); return; }
+
+  // 2) 차원 랭킹 (범위/필터 안에서) — "지난주 이익률 가장 높은 브랜드" 등
+  const shareQ=/비중|점유|구성비/.test(q);
+  const dimMetric = shareQ?'share':metric;
+  const dimWhich = shareQ&&!(low||high) ? 'high' : which;
+  if(/채널/.test(q)){ explainDims(scMapped, r=>r.channel, '채널', dimWhich, dimMetric, opts, scNote); return; }
+  if(/제품|품목|중분류|SKU/i.test(q)){ explainDims(scMapped, r=>(r.name||r.sku), '중분류', dimWhich, dimMetric, opts, scNote); return; }
+  if(/브랜드/.test(q) && !brand){ explainDims(scMapped, r=>r.brand, '브랜드', dimWhich, dimMetric, opts, scNote); return; }
+
+  // 3) 브랜드/채널/제품 원인 설명 — "왜 낮아/높아"는 범위 전체를 채널 믹스로 설명 ("…날"이면 최저/최고일)
+  const dayWord=/날|하루|일자/.test(q);
+  if((brand||channel||product) && (low||high)){
+    if(dayWord){ explainExtreme(scMapped, dates, scOrph, which, opts, metric, scNote); return; }
+    explainScope(scMapped, mapped, opts, metric, which, scNote); return;
+  }
+  if(brand||channel||product){ explainScope(scMapped, mapped, opts, metric, 'low', scNote); return; }
+
+  // 4) 전체 극값
+  if(low||high){ explainExtreme(scMapped, dates, scOrph, which, {}, metric, scNote); return; }
+  ans('질문에서 날짜·기간·브랜드·채널·제품을 찾지 못했어요.', ['“6월 10일 대비 6월 20일 이익률 변화”, “전주 대비 이번주 매출”처럼 기간을 넣거나','“그린프로틴 채널별 이익률 비교”, “스낵온 총이익 낮은 이유”처럼 물어보세요.'], null);
+}
+
+function initChips(){
+  const joined=JOINED;
+  const mapped=joined.filter(r=>r.mapped);
+  const byDay={};
+  mapped.forEach(r=>{(byDay[r.date]||={rev:0,gp:0});byDay[r.date].rev+=r.revenue;byDay[r.date].gp+=r.gp;});
+  const worst=Object.entries(byDay).map(([d,v])=>({d,m:v.rev?v.gp/v.rev:0})).sort((a,b)=>a.m-b.m)[0];
+  const bAgg={}; mapped.forEach(r=>{(bAgg[r.brand]||={rev:0,gp:0});bAgg[r.brand].rev+=r.revenue;bAgg[r.brand].gp+=r.gp;});
+  const worstBrand=Object.entries(bAgg).map(([b,v])=>({b,m:v.rev?v.gp/v.rev:1})).sort((a,b)=>a.m-b.m)[0];
+  const pAgg={}; mapped.forEach(r=>{const k=r.name||r.sku;if(!k)return;(pAgg[k]||={rev:0,gp:0});pAgg[k].rev+=r.revenue;pAgg[k].gp+=r.gp;});
+  const lowProd=Object.entries(pAgg).filter(([,v])=>v.rev>=(mapped.length?0:0)).map(([k,v])=>({k,rev:v.rev,m:v.rev?v.gp/v.rev:1}))
+    .filter(x=>x.rev>0).sort((a,b)=>a.m-b.m)[0];
+  const chips=[
+    worst?`${md(worst.d)} 이익률이 낮은 이유는?`:'이익률이 가장 낮은 날',
+    '이번달 매출이익률이 가장 낮은 날은?',
+    '매출이익률이 가장 낮은 달은?',
+    '1~6월 매출총이익률 알려줘',
+    '전주 대비 이번주 이익률 변화는?',
+    '지난달 대비 매출이익률 비교',
+    worstBrand?`${worstBrand.b} 채널별 이익률 비교`:'채널별 이익률 비교',
+    lowProd?`${lowProd.k} 매출총이익이 낮은 이유`:'제품별 이익률 비교',
+    '매출이 가장 높은 날은?'
+  ];
+  const wrap=document.getElementById('ask-chips');
+  wrap.innerHTML=chips.map(c=>`<button class="chip">${c}</button>`).join('');
+  wrap.querySelectorAll('.chip').forEach(ch=>ch.addEventListener('click',()=>{
+    document.getElementById('ask-input').value=ch.textContent; askInsight(ch.textContent);
+  }));
+}
+document.getElementById('ask-btn').addEventListener('click',()=>askInsight(document.getElementById('ask-input').value));
+document.getElementById('ask-input').addEventListener('keydown',e=>{if(e.key==='Enter')askInsight(e.target.value);});
+
+/* boot */
+(function(){
+  // 샘플로 먼저 렌더(폴백) → 실제 시트 자동 로드
+  const{sales,cost}=makeSample();SALES=sales;COST=cost;rebuild();fillFilters(SALES);render();initChips();
+  if(SHEET_URL){ showBanner('<b>구글 시트에서 데이터를 불러오는 중…</b> 잠시만 기다려 주세요. (아래는 샘플 데이터입니다)'); loadFromSheet(SHEET_URL,{silent:true}); }
+})();
+</script>
+</body>
+</html>
